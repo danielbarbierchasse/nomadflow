@@ -8,6 +8,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="NomadFlow" />
+    <meta name="application-name" content="NomadFlow" />
+    <link rel="manifest" href="./manifest.json" />
     <!-- Icône personnalisée rond noir + N blanc (sans badge navigateur en PWA) -->
     <link
       rel="icon"
@@ -172,12 +174,24 @@
             >✈️</span
           >
           <div>
-            <input
-              id="tripTitleInput"
-              type="text"
-              class="font-bold text-base sm:text-lg bg-transparent border-b border-transparent focus:border-rose-400 outline-none"
-              value="Aventure Sri Lanka"
-            />
+            <div class="flex items-center gap-1.5">
+              <input
+                id="tripTitleInput"
+                type="text"
+                placeholder="Nom du voyage..."
+                aria-label="Nom du voyage"
+                class="font-bold text-base sm:text-lg bg-transparent border-b border-dashed border-slate-400/60 focus:border-rose-400 outline-none px-0.5"
+                value="Aventure Sri Lanka"
+              />
+              <button
+                id="renameTripFocusBtn"
+                type="button"
+                class="text-xs opacity-70 hover:opacity-100 cursor-pointer"
+                title="Renommer le voyage"
+              >
+                ✏️
+              </button>
+            </div>
             <div class="text-xs" style="color: var(--muted)" id="syncStatusText">
               Prêt • Synchronisation locale active
             </div>
@@ -511,30 +525,10 @@
         return mode === "Camping-car / Fourgon";
       }
 
-      const BLACK_N_ICON_SVG =
-        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Ccircle cx='256' cy='256' r='256' fill='%23000000'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Arial,Helvetica,sans-serif' font-weight='bold' font-size='280'%3EN%3C/text%3E%3C/svg%3E";
-
+      // Utilise directement ./manifest.json et ./sw.js hébergés sur GitHub Pages
+      // afin que Chrome Android installe une WebAPK complète sans badge Chrome.
       function injectDynamicWebManifest() {
         try {
-          const manifest = {
-            name: tripState?.title || "NomadFlow — Planificateur de Voyage",
-            short_name: "NomadFlow",
-            start_url: "./",
-            display: "standalone",
-            background_color: "#0f172a",
-            theme_color: "#0f172a",
-            icons: [
-              {
-                src: BLACK_N_ICON_SVG,
-                sizes: "512x512",
-                type: "image/svg+xml",
-                purpose: "any maskable"
-              }
-            ]
-          };
-          const serialized = JSON.stringify(manifest);
-          const blob = new Blob([serialized], { type: "application/manifest+json" });
-          const url = URL.createObjectURL(blob);
           let link = document.querySelector('link[rel="manifest"]');
           if (!link) {
             link = document.createElement("link");
@@ -544,31 +538,14 @@
           if (link.href && link.href.startsWith("blob:")) {
             URL.revokeObjectURL(link.href);
           }
-          link.href = url;
+          link.href = "./manifest.json";
         } catch (_err) {}
       }
 
       function registerOfflineServiceWorker() {
         if ("serviceWorker" in navigator && window.isSecureContext) {
           try {
-            const swCode = `
-              const CACHE_NAME = 'nomadflow-cache-v1';
-              self.addEventListener('install', (event) => {
-                event.waitUntil(self.skipWaiting());
-              });
-              self.addEventListener('activate', (event) => {
-                event.waitUntil(self.clients.claim());
-              });
-              self.addEventListener('fetch', (event) => {
-                if (event.request.method !== 'GET') return;
-                event.respondWith(
-                  fetch(event.request).catch(() => caches.match(event.request))
-                );
-              });
-            `;
-            const blob = new Blob([swCode], { type: "application/javascript" });
-            const swUrl = URL.createObjectURL(blob);
-            navigator.serviceWorker.register(swUrl).catch(() => {});
+            navigator.serviceWorker.register("./sw.js", { scope: "/nomadflow/" }).catch(() => {});
           } catch (_err) {}
         }
       }
@@ -1162,7 +1139,9 @@
 
       function renderApp() {
         const titleInput = document.getElementById("tripTitleInput");
-        if (titleInput) titleInput.value = tripState.title || "Mon Voyage";
+        if (titleInput && document.activeElement !== titleInput) {
+          titleInput.value = tripState.title ?? "";
+        }
 
         const isoStart = normalizeToIsoDate(tripState.startDate) || "2027-01-15";
         tripState.startDate = isoStart;
@@ -1384,11 +1363,27 @@
 
       function initMap() {
         const mapEl = document.getElementById("mapContainer");
-        if (!mapEl || mapInstance) return;
+        if (!mapEl) return;
 
         if (typeof L === "undefined") {
           mapEl.innerHTML = `<div class="h-full flex items-center justify-center p-4 text-center text-xs" style="color: var(--muted)">Carte indisponible hors ligne pour le moment. Vos étapes restent consultables et modifiables.</div>`;
           return;
+        }
+
+        if (mapInstance) {
+          try {
+            mapInstance.invalidateSize();
+            updateMapMarkers();
+            return;
+          } catch (_e) {
+            try {
+              mapInstance.remove();
+            } catch (_remErr) {}
+            mapInstance = null;
+            streetLayer = null;
+            satLayer = null;
+            markersLayer = null;
+          }
         }
 
         try {
@@ -1407,7 +1402,15 @@
 
           markersLayer = L.layerGroup().addTo(mapInstance);
           updateMapMarkers();
+          setTimeout(() => {
+            if (mapInstance) {
+              try {
+                mapInstance.invalidateSize();
+              } catch (_invErr) {}
+            }
+          }, 150);
         } catch (_err) {
+          mapInstance = null;
           mapEl.innerHTML = `<div class="h-full flex items-center justify-center p-4 text-center text-xs" style="color: var(--muted)">Affichage carte suspendu hors connexion.</div>`;
         }
       }
@@ -1541,11 +1544,13 @@
       }
 
       function initTheme() {
-        const saved = localStorage.getItem(THEME_KEY);
-        const isDark = saved === "dark";
-        document.body.classList.toggle("dark", isDark);
-        const icon = document.getElementById("themeIcon");
-        if (icon) icon.textContent = isDark ? "☀️" : "🌙";
+        try {
+          const saved = localStorage.getItem(THEME_KEY);
+          const isDark = saved === "dark";
+          document.body.classList.toggle("dark", isDark);
+          const icon = document.getElementById("themeIcon");
+          if (icon) icon.textContent = isDark ? "☀️" : "🌙";
+        } catch (_err) {}
       }
 
       window.addEventListener("online", () => {
@@ -1616,6 +1621,15 @@
       document.getElementById("tripTitleInput").addEventListener("input", (e) => {
         tripState.title = e.target.value;
         saveTripState(tripState, true);
+      });
+
+      document.getElementById("renameTripFocusBtn").addEventListener("click", () => {
+        if (isHomeView) setViewMode(false);
+        const input = document.getElementById("tripTitleInput");
+        if (input) {
+          input.focus();
+          input.select();
+        }
       });
 
       document.getElementById("startDateDisplayInput").addEventListener("change", (e) => {
@@ -1908,8 +1922,12 @@
       injectDynamicWebManifest();
       registerOfflineServiceWorker();
       updateConnectionStatus();
-      renderApp();
-      initMap();
+      try {
+        renderApp();
+        initMap();
+      } catch (err) {
+        setStatus(`Erreur d'affichage : ${err?.message || err}`);
+      }
     </script>
   </body>
 </html>
