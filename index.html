@@ -230,12 +230,26 @@
           <div>
             <h2 class="font-bold text-base sm:text-lg">Mes voyages</h2>
             <p class="text-xs" style="color: var(--muted)">
-              Clique sur une carte pour ouvrir ton itinéraire, sa carte My Maps et sa synchronisation dédiée.
+              Clique sur une carte pour ouvrir ton itinéraire, ou récupère un voyage créé sur un autre appareil via Supabase.
             </p>
           </div>
-          <button id="createNewTripCardBtn" type="button" class="btn-ui btn-primary">
-            <span>+ Créer un nouveau voyage</span>
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="listSupabaseTripsHomeBtn" type="button" class="btn-ui">
+              <span>☁️ Lister les voyages Supabase</span>
+            </button>
+            <button id="createNewTripCardBtn" type="button" class="btn-ui btn-primary">
+              <span>+ Créer un nouveau voyage</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="remoteTripsPickerBox" class="card-surface p-4 hidden space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-bold text-sm">Voyages trouvés sur Supabase</h3>
+            <button id="closeRemoteTripsPickerBtn" type="button" class="btn-ui text-xs">✕</button>
+          </div>
+          <div id="remoteTripsPickerStatus" class="text-xs" style="color: var(--muted)"></div>
+          <div id="remoteTripsPickerList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
         </div>
 
         <div id="tripsCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
@@ -489,6 +503,15 @@
               <input id="sbTripIdInput" type="text" placeholder="sri-lanka-2027" class="input-field" />
             </div>
           </div>
+          <div class="flex items-center justify-between gap-2 pt-0.5">
+            <span class="text-[11px]" style="color: var(--muted)">
+              Déjà créé sur le Mac ? Liste les voyages existants :
+            </span>
+            <button id="listSupabaseTripsModalBtn" type="button" class="btn-ui text-xs py-1 px-2 shrink-0">
+              📋 Lister les voyages
+            </button>
+          </div>
+          <div id="sbRemoteTripsList" class="space-y-1.5 max-h-36 overflow-y-auto hidden"></div>
         </div>
         <div id="supabaseFeedback" class="text-xs font-medium"></div>
         <div class="flex flex-wrap gap-2 pt-1">
@@ -899,13 +922,14 @@
         setViewMode(false);
       }
 
-      function createNewTrip() {
+      async function createNewTrip() {
         const newKey = `trip-${Date.now()}`;
         const count = Object.keys(tripsLibrary).length + 1;
         const title = `Nouveau voyage #${count}`;
+        const uniqueSyncId = `${slugifyTripId(title)}-${Date.now().toString(36).slice(-4)}`;
         const newTrip = {
           id: newKey,
-          supabaseTripId: slugifyTripId(title),
+          supabaseTripId: uniqueSyncId,
           title,
           startDate: new Date().toISOString().slice(0, 10),
           myMapsUrl: "",
@@ -931,6 +955,94 @@
         };
         tripsLibrary[newKey] = newTrip;
         switchToTrip(newKey);
+
+        if (navigator.onLine && sbConfig.url && sbConfig.anonKey) {
+          try {
+            await pushToSupabase();
+            setStatus(`Nouveau voyage créé et synchronisé sur Supabase (${uniqueSyncId}).`);
+          } catch (_err) {
+            setStatus(`Nouveau voyage créé localement (ID Sync : ${uniqueSyncId}).`);
+          }
+        }
+      }
+
+      async function fetchRemoteTripsList() {
+        if (!navigator.onLine) {
+          throw new Error("Vous êtes hors ligne : impossible de lister les voyages Supabase.");
+        }
+        if (!sbConfig.url || !sbConfig.anonKey) {
+          throw new Error("Renseignez d'abord l'URL Supabase et la clé publique (anon key).");
+        }
+        const table = sbConfig.table || "trips";
+        const endpoint = `${sbConfig.url}/rest/v1/${encodeURIComponent(table)}?select=id,data,updated_at&order=updated_at.desc`;
+        const response = await fetch(endpoint, {
+          headers: {
+            apikey: sbConfig.anonKey,
+            Authorization: `Bearer ${sbConfig.anonKey}`
+          }
+        });
+        if (!response.ok) {
+          const text = await response.text();
+          throw new Error(`Erreur Supabase (${response.status}) : ${text || response.statusText}`);
+        }
+        const rows = await response.json();
+        return Array.isArray(rows) ? rows : [];
+      }
+
+      function importRemoteRowIntoLibrary(row) {
+        if (!row || !row.id) return;
+        const remoteId = String(row.id);
+        const remoteData = row.data && typeof row.data === "object" ? JSON.parse(JSON.stringify(row.data)) : {};
+        let existingKey = Object.keys(tripsLibrary).find(
+          (k) => tripsLibrary[k]?.supabaseTripId === remoteId || k === remoteId
+        );
+        if (!existingKey) {
+          existingKey = `trip-${remoteId}-${Date.now().toString(36).slice(-4)}`;
+        }
+        remoteData.id = existingKey;
+        remoteData.supabaseTripId = remoteId;
+        remoteData.title = remoteData.title || remoteId;
+        remoteData.steps = Array.isArray(remoteData.steps) ? remoteData.steps : [];
+        remoteData.startDate = normalizeToIsoDate(remoteData.startDate) || new Date().toISOString().slice(0, 10);
+        remoteData.localUpdatedAt = row.updated_at || new Date().toISOString();
+
+        tripsLibrary[existingKey] = remoteData;
+        persistTripsLibrary();
+        switchToTrip(existingKey);
+        setStatus(`Voyage "${remoteData.title}" chargé depuis Supabase (${remoteId}).`);
+      }
+
+      function renderRemoteTripsIntoContainer(rows, containerEl, statusEl) {
+        if (!containerEl) return;
+        if (!rows.length) {
+          if (statusEl) statusEl.textContent = "Aucun voyage trouvé dans cette table Supabase.";
+          containerEl.innerHTML = "";
+          return;
+        }
+        if (statusEl) {
+          statusEl.textContent = `${rows.length} voyage${rows.length > 1 ? "s" : ""} disponible${rows.length > 1 ? "s" : ""} sur Supabase. Clique sur un voyage pour l'ouvrir :`;
+        }
+        containerEl.innerHTML = rows
+          .map((row, index) => {
+            const title = escapeHtml(row?.data?.title || row.id || "Voyage");
+            const stepsCount = Array.isArray(row?.data?.steps) ? row.data.steps.length : 0;
+            const dateStr = row.updated_at ? new Date(row.updated_at).toLocaleDateString("fr-FR") : "";
+            return `
+              <button
+                type="button"
+                data-remote-trip-index="${index}"
+                class="sub-box p-2.5 text-left flex flex-col justify-between gap-1 hover:border-rose-400 cursor-pointer"
+              >
+                <div class="font-bold text-xs sm:text-sm truncate">${title}</div>
+                <div class="text-[11px] truncate" style="color: var(--muted)">ID : ${escapeHtml(row.id)}</div>
+                <div class="text-[11px] flex items-center justify-between" style="color: var(--muted)">
+                  <span>${stepsCount} étape${stepsCount > 1 ? "s" : ""}</span>
+                  <span>${dateStr}</span>
+                </div>
+              </button>
+            `;
+          })
+          .join("");
       }
 
       function weatherCodeToIcon(code) {
@@ -1578,6 +1690,43 @@
         createNewTrip();
       });
 
+      let homeRemoteRowsCache = [];
+      let modalRemoteRowsCache = [];
+
+      document.getElementById("listSupabaseTripsHomeBtn").addEventListener("click", async () => {
+        const box = document.getElementById("remoteTripsPickerBox");
+        const listEl = document.getElementById("remoteTripsPickerList");
+        const statusEl = document.getElementById("remoteTripsPickerStatus");
+        box?.classList.remove("hidden");
+        if (!sbConfig.url || !sbConfig.anonKey) {
+          if (statusEl) {
+            statusEl.textContent = "Configure d'abord l'URL et la clé Supabase via le bouton « ☁️ Supabase » en haut.";
+          }
+          return;
+        }
+        try {
+          if (statusEl) statusEl.textContent = "Recherche des voyages sur Supabase...";
+          homeRemoteRowsCache = await fetchRemoteTripsList();
+          renderRemoteTripsIntoContainer(homeRemoteRowsCache, listEl, statusEl);
+        } catch (err) {
+          if (statusEl) statusEl.textContent = err.message;
+        }
+      });
+
+      document.getElementById("closeRemoteTripsPickerBtn").addEventListener("click", () => {
+        document.getElementById("remoteTripsPickerBox")?.classList.add("hidden");
+      });
+
+      document.getElementById("remoteTripsPickerList").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-remote-trip-index]");
+        if (!btn) return;
+        const idx = Number(btn.getAttribute("data-remote-trip-index"));
+        const row = homeRemoteRowsCache[idx];
+        if (!row) return;
+        document.getElementById("remoteTripsPickerBox")?.classList.add("hidden");
+        importRemoteRowIntoLibrary(row);
+      });
+
       document.getElementById("tripsCardsGrid").addEventListener("click", (e) => {
         const dupBtn = e.target.closest("[data-duplicate-trip]");
         if (dupBtn) {
@@ -1589,7 +1738,7 @@
           const copyTrip = JSON.parse(JSON.stringify(source));
           copyTrip.id = copyKey;
           copyTrip.title = `${source.title} (copie)`;
-          copyTrip.supabaseTripId = `${source.supabaseTripId || "voyage"}-copie`;
+          copyTrip.supabaseTripId = `${source.supabaseTripId || "voyage"}-copie-${Date.now().toString(36).slice(-3)}`;
           copyTrip.localUpdatedAt = new Date().toISOString();
           tripsLibrary[copyKey] = copyTrip;
           persistTripsLibrary();
@@ -1854,6 +2003,7 @@
         document.getElementById("sbKeyInput").value = sbConfig.anonKey || "";
         document.getElementById("sbTableInput").value = sbConfig.table || "trips";
         document.getElementById("sbTripIdInput").value = getEffectiveSupabaseTripId();
+        document.getElementById("sbRemoteTripsList")?.classList.add("hidden");
         setSupabaseFeedback("");
         sbModal.classList.remove("hidden");
         sbModal.classList.add("flex");
@@ -1862,6 +2012,57 @@
       document.getElementById("closeSupabaseModalBtn").addEventListener("click", () => {
         sbModal.classList.add("hidden");
         sbModal.classList.remove("flex");
+      });
+
+      document.getElementById("listSupabaseTripsModalBtn").addEventListener("click", async () => {
+        saveSupabaseConfig({
+          url: document.getElementById("sbUrlInput").value,
+          anonKey: document.getElementById("sbKeyInput").value,
+          table: document.getElementById("sbTableInput").value,
+          tripId: document.getElementById("sbTripIdInput").value
+        });
+        const listEl = document.getElementById("sbRemoteTripsList");
+        listEl?.classList.remove("hidden");
+        try {
+          setSupabaseFeedback("Récupération de la liste des voyages...");
+          modalRemoteRowsCache = await fetchRemoteTripsList();
+          if (!modalRemoteRowsCache.length) {
+            setSupabaseFeedback("Aucun voyage trouvé sur Supabase.", true);
+            if (listEl) listEl.innerHTML = "";
+            return;
+          }
+          setSupabaseFeedback(`${modalRemoteRowsCache.length} voyage(s) trouvé(s). Clique sur un voyage pour le charger :`);
+          if (listEl) {
+            listEl.innerHTML = modalRemoteRowsCache
+              .map((row, idx) => {
+                const label = escapeHtml(row?.data?.title || row.id || "Voyage");
+                return `
+                  <button
+                    type="button"
+                    data-modal-remote-index="${idx}"
+                    class="w-full sub-box p-2 text-left flex items-center justify-between gap-2 hover:border-rose-400 cursor-pointer"
+                  >
+                    <span class="font-bold truncate">${label}</span>
+                    <span class="text-[11px] shrink-0" style="color: var(--muted)">${escapeHtml(row.id)}</span>
+                  </button>
+                `;
+              })
+              .join("");
+          }
+        } catch (err) {
+          setSupabaseFeedback(err.message, true);
+        }
+      });
+
+      document.getElementById("sbRemoteTripsList").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-modal-remote-index]");
+        if (!btn) return;
+        const idx = Number(btn.getAttribute("data-modal-remote-index"));
+        const row = modalRemoteRowsCache[idx];
+        if (!row) return;
+        sbModal.classList.add("hidden");
+        sbModal.classList.remove("flex");
+        importRemoteRowIntoLibrary(row);
       });
 
       document.getElementById("loadFromSupabaseBtn").addEventListener("click", async () => {
