@@ -1,0 +1,17 @@
+{
+  "name": "NomadFlow — Planificateur de Voyage",
+  "short_name": "NomadFlow",
+  "start_url": "/nomadflow/",
+  "scope": "/nomadflow/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
