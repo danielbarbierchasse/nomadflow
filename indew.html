@@ -1,0 +1,1915 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="NomadFlow" />
+    <!-- Icône personnalisée rond noir + N blanc (sans badge navigateur en PWA) -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Ccircle cx='256' cy='256' r='256' fill='%23000000'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Arial,Helvetica,sans-serif' font-weight='bold' font-size='280'%3EN%3C/text%3E%3C/svg%3E"
+    />
+    <link
+      rel="apple-touch-icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23000000'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Arial,Helvetica,sans-serif' font-weight='bold' font-size='280'%3EN%3C/text%3E%3C/svg%3E"
+    />
+    <title>NomadFlow — Planificateur de Voyage</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --card-alt: #f1f5f9;
+        --text: #0f172a;
+        --muted: #64748b;
+        --border: #e2e8f0;
+        --accent: #f43f5e;
+        --accent-hover: #e11d48;
+        --accent-soft: #ffe4e6;
+      }
+
+      body.dark {
+        --bg: #0b1120;
+        --card: #111827;
+        --card-alt: #1e293b;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --border: #334155;
+        --accent: #fb7185;
+        --accent-hover: #f43f5e;
+        --accent-soft: rgba(244, 63, 94, 0.18);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        transition: background-color 0.2s ease, color 0.2s ease;
+      }
+
+      .card-surface {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+      }
+
+      .sub-surface {
+        background: var(--card-alt);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+      }
+
+      .input-field {
+        width: 100%;
+        background: var(--card);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 7px 10px;
+        font-size: 0.85rem;
+        outline: none;
+      }
+
+      .input-field:focus {
+        border-color: var(--accent);
+      }
+
+      .btn-ui {
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+        border-radius: 10px;
+        padding: 7px 11px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: transform 0.08s ease, background-color 0.15s ease;
+      }
+
+      .btn-ui:active {
+        transform: scale(0.98);
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+      }
+
+      .btn-primary:hover {
+        background: var(--accent-hover);
+      }
+
+      /* Carte plein écran */
+      .map-fullscreen {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 9999 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        border-radius: 0 !important;
+        margin: 0 !important;
+        padding: 12px !important;
+        display: flex !important;
+        flex-direction: column !important;
+      }
+
+      .map-fullscreen #mapStageContainer {
+        flex: 1 1 auto !important;
+        height: calc(100vh - 110px) !important;
+        min-height: 300px !important;
+      }
+
+      @media print {
+        .no-print {
+          display: none !important;
+        }
+        body {
+          background: #ffffff !important;
+          color: #000000 !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="max-w-7xl mx-auto p-3 sm:p-4 space-y-3">
+      <!-- Barre d'en-tête compacte -->
+      <header class="card-surface p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5 no-print">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <button
+            id="toggleHomeTripsBtn"
+            type="button"
+            class="btn-ui"
+            title="Voir tous mes voyages"
+          >
+            <span>🏠 Mes voyages</span>
+          </button>
+          <span
+            class="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-white"
+            style="background: var(--accent)"
+            >✈️</span
+          >
+          <div>
+            <input
+              id="tripTitleInput"
+              type="text"
+              class="font-bold text-base sm:text-lg bg-transparent border-b border-transparent focus:border-rose-400 outline-none"
+              value="Aventure Sri Lanka"
+            />
+            <div class="text-xs" style="color: var(--muted)" id="syncStatusText">
+              Prêt • Synchronisation locale active
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button id="toggleAddFormBtn" class="btn-ui btn-primary" type="button">
+            <span>+ Étape</span>
+          </button>
+          <button id="syncNowBtn" class="btn-ui" type="button" title="Synchronisation bidirectionnelle Supabase">
+            <span>🔄 Sync</span>
+          </button>
+          <button id="openSupabaseModalBtn" class="btn-ui" type="button">
+            <span>☁️ Supabase</span>
+          </button>
+          <button id="exportJsonBtn" class="btn-ui" type="button">
+            <span>JSON</span>
+          </button>
+          <button id="importJsonBtn" class="btn-ui" type="button">
+            <span>Importer</span>
+          </button>
+          <input id="importJsonFile" type="file" accept=".json,application/json" class="hidden" />
+          <button id="printRoadbookBtn" class="btn-ui" type="button">
+            <span>PDF</span>
+          </button>
+          <button id="themeToggleBtn" class="btn-ui" type="button" title="Mode clair / sombre">
+            <span id="themeIcon">🌙</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- VUE ACCUEIL : MES VOYAGES EN CARTES CLIQUABLES -->
+      <section id="tripsHomeView" class="hidden space-y-3 no-print">
+        <div class="card-surface p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-bold text-base sm:text-lg">Mes voyages</h2>
+            <p class="text-xs" style="color: var(--muted)">
+              Clique sur une carte pour ouvrir ton itinéraire, sa carte My Maps et sa synchronisation dédiée.
+            </p>
+          </div>
+          <button id="createNewTripCardBtn" type="button" class="btn-ui btn-primary">
+            <span>+ Créer un nouveau voyage</span>
+          </button>
+        </div>
+
+        <div id="tripsCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </section>
+
+      <!-- VUE DÉTAILLÉE DU VOYAGE ACTIF -->
+      <div id="activeTripView" class="space-y-3">
+        <!-- Bandeau récapitulatif avec Départ + Date de fin en JJ/MM/AA -->
+        <section class="card-surface p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3">
+          <div class="sub-surface p-2.5">
+            <div class="text-[11px] uppercase font-bold tracking-wider" style="color: var(--muted)">
+              Départ (JJ/MM/AA)
+            </div>
+            <div class="mt-1 flex items-center gap-1.5">
+              <input
+                id="startDateDisplayInput"
+                type="text"
+                placeholder="JJ/MM/AA"
+                maxlength="8"
+                class="font-bold text-sm sm:text-base bg-transparent border-b border-dashed border-slate-400 w-24 outline-none"
+              />
+              <input id="startDatePicker" type="date" class="w-5 h-5 opacity-70 cursor-pointer" title="Choisir au calendrier" />
+            </div>
+          </div>
+
+          <div class="sub-surface p-2.5">
+            <div class="text-[11px] uppercase font-bold tracking-wider" style="color: var(--muted)">
+              Date de fin
+            </div>
+            <div id="endDateDisplay" class="mt-1 font-bold text-sm sm:text-base">--/--/--</div>
+          </div>
+
+          <div class="sub-surface p-2.5">
+            <div class="text-[11px] uppercase font-bold tracking-wider" style="color: var(--muted)">
+              Étapes
+            </div>
+            <div id="totalStepsDisplay" class="mt-1 font-bold text-sm sm:text-base">0 étape</div>
+          </div>
+
+          <div class="sub-surface p-2.5">
+            <div class="text-[11px] uppercase font-bold tracking-wider" style="color: var(--muted)">
+              Nuits totales
+            </div>
+            <div id="totalNightsDisplay" class="mt-1 font-bold text-sm sm:text-base">0 nuit</div>
+          </div>
+
+          <div class="sub-surface p-2.5 col-span-2 sm:col-span-1">
+            <div class="text-[11px] uppercase font-bold tracking-wider" style="color: var(--muted)">
+              Budget total
+            </div>
+            <div id="totalBudgetDisplay" class="mt-1 font-bold text-sm sm:text-base text-rose-500">
+              0 €
+            </div>
+          </div>
+        </section>
+
+        <!-- Formulaire d'ajout d'étape masqué par défaut (s'ouvre via + Étape) -->
+        <section id="addStepDrawer" class="card-surface p-3.5 sm:p-4 hidden no-print">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-bold text-sm sm:text-base">Nouvelle étape de l'itinéraire</h2>
+            <button id="closeAddFormBtn" type="button" class="btn-ui text-xs">✕ Fermer</button>
+          </div>
+          <form id="addStepForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div>
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">Ville / Lieu *</label>
+              <input id="newStepCity" type="text" required placeholder="Ex : Kandy, Ella, Sigiriya..." class="input-field" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">Nombre de nuits</label>
+              <input id="newStepNights" type="number" min="0" value="2" class="input-field" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">Moyen de transport</label>
+              <select id="newStepTransportMode" class="input-field">
+                <option value="Avion / Vol">✈️ Avion / Vol</option>
+                <option value="Train">🚆 Train</option>
+                <option value="Voiture / Chauffeur" selected>🚗 Voiture / Chauffeur</option>
+                <option value="Camping-car / Fourgon">🚐 Camping-car / Fourgon</option>
+                <option value="Tuk-tuk">🛺 Tuk-tuk</option>
+                <option value="Bus">🚌 Bus</option>
+                <option value="Ferry / Bateau">⛴️ Ferry / Bateau</option>
+                <option value="À pied / Autre">🚶 À pied / Autre</option>
+              </select>
+            </div>
+            <div id="newStepTransportDetailGroup">
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">Précision transport / vol</label>
+              <input id="newStepTransport" type="text" placeholder="Ex : train panoramique, chauffeur..." class="input-field" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">Durée transport (heures)</label>
+              <input id="newStepTransportHours" type="number" min="0" step="0.5" value="0" class="input-field" />
+            </div>
+            <div id="newStepHotelGroup">
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">Hébergement / Hôtel</label>
+              <input id="newStepHotel" type="text" placeholder="Nom de l'hôtel..." class="input-field" />
+            </div>
+            <div id="newStepBookingStatusGroup">
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">Statut réservation</label>
+              <select id="newStepBookingStatus" class="input-field">
+                <option value="todo">⏳ À réserver</option>
+                <option value="booked">✅ Réservé</option>
+              </select>
+            </div>
+            <div id="newStepBookingRefGroup">
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">N° / Lien réservation</label>
+              <input id="newStepBookingRef" type="text" placeholder="Réf. Booking, vol..." class="input-field" />
+            </div>
+            <div id="newStepTransportCostGroup">
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">Prix transport / vol (€)</label>
+              <input id="newStepTransportCost" type="number" min="0" step="1" value="0" class="input-field" />
+            </div>
+            <div>
+              <label id="newStepHotelCostLabel" class="block text-xs font-semibold mb-1" style="color: var(--muted)">Prix hôtel (€)</label>
+              <input id="newStepHotelCost" type="number" min="0" step="1" value="0" class="input-field" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1" style="color: var(--muted)">Prix activités / divers (€)</label>
+              <input id="newStepActivityCost" type="number" min="0" step="1" value="0" class="input-field" />
+            </div>
+            <div class="flex items-end">
+              <button type="submit" class="btn-ui btn-primary w-full justify-center py-2">
+                Ajouter à l'itinéraire
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Espace principal : Liste des étapes + Carte (Google Maps / Satellite / Google My Maps) -->
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+          <!-- Colonne Étapes -->
+          <section class="lg:col-span-7 card-surface p-3 sm:p-4 space-y-2.5">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <h2 class="font-bold text-sm sm:text-base">Itinéraire détaillé</h2>
+              <div class="flex items-center gap-2 no-print">
+                <button
+                  id="reverseRouteBtn"
+                  type="button"
+                  class="btn-ui text-xs py-1 px-2"
+                  title="Inverser l'ordre de toutes les étapes"
+                >
+                  ⇅ Inverser le parcours
+                </button>
+              </div>
+            </div>
+            <div id="stepsListContainer" class="space-y-2.5"></div>
+          </section>
+
+          <!-- Colonne Carte -->
+          <aside id="mapCardWrapper" class="lg:col-span-5 card-surface p-3 sm:p-4 space-y-2.5 no-print">
+            <div class="flex items-center justify-between gap-1.5 flex-wrap">
+              <div class="flex items-center gap-1 flex-wrap">
+                <button id="mapLayerMyMapsBtn" type="button" class="btn-ui text-xs">📍 My Maps</button>
+                <button id="mapLayerStreetBtn" type="button" class="btn-ui text-xs">Itinéraire</button>
+                <button id="mapLayerSatBtn" type="button" class="btn-ui text-xs">Satellite</button>
+              </div>
+              <button id="toggleMapFullscreenBtn" type="button" class="btn-ui btn-primary text-xs">
+                ⛶ Plein écran
+              </button>
+            </div>
+
+            <!-- Barre de configuration Google My Maps par voyage -->
+            <div id="myMapsConfigBar" class="sub-surface p-2 space-y-1.5 hidden">
+              <div class="flex items-center gap-1.5">
+                <input
+                  id="myMapsUrlInput"
+                  type="text"
+                  placeholder="Colle le lien de ta carte Google My Maps (ou code d'intégration)..."
+                  class="input-field text-xs"
+                />
+                <button id="saveMyMapsUrlBtn" type="button" class="btn-ui btn-primary text-xs shrink-0">
+                  Afficher
+                </button>
+              </div>
+              <div class="flex items-center justify-between text-[11px]" style="color: var(--muted)">
+                <span>Partage My Maps requis : « Tous les utilisateurs disposant du lien »</span>
+                <a
+                  id="openMyMapsExternalLink"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="font-semibold text-rose-500 hidden"
+                  >Ouvrir dans Google Maps ↗</a
+                >
+              </div>
+            </div>
+
+            <!-- Zone d'affichage carte (Leaflet OU iframe Google My Maps) -->
+            <div
+              id="mapStageContainer"
+              class="w-full h-80 sm:h-[430px] rounded-xl overflow-hidden border relative"
+              style="border-color: var(--border)"
+            >
+              <div
+                id="mapContainer"
+                title="Cliquer pour passer la carte en plein écran"
+                class="w-full h-full cursor-pointer"
+              ></div>
+              <iframe
+                id="myMapsIframe"
+                class="w-full h-full border-0 hidden"
+                loading="lazy"
+                referrerpolicy="no-referrer-when-downgrade"
+                allowfullscreen
+              ></iframe>
+              <div
+                id="myMapsEmptyPlaceholder"
+                class="w-full h-full hidden flex-col items-center justify-center p-5 text-center space-y-2"
+              >
+                <div class="text-2xl">🗺️</div>
+                <div class="font-bold text-sm">Aucune carte Google My Maps liée à ce voyage</div>
+                <p class="text-xs max-w-xs" style="color: var(--muted)">
+                  Colle ci-dessus le lien de ta carte Google My Maps pour afficher tous tes POI, calques et icônes directement ici.
+                </p>
+              </div>
+            </div>
+
+            <p id="mapStatusNote" class="text-[11px]" style="color: var(--muted)">
+              Astuce : utilise « 📍 My Maps » pour afficher ta carte personnalisée avec tous tes POI, ou « Plein écran » pour l'agrandir.
+            </p>
+          </aside>
+        </main>
+      </div>
+    </div>
+
+    <!-- Fenêtre modale Supabase (toujours au-dessus de la carte) -->
+    <div
+      id="supabaseModal"
+      class="fixed inset-0 z-[10000] hidden items-center justify-center bg-black/60 p-3 no-print"
+    >
+      <div class="card-surface w-full max-w-md p-4 sm:p-5 space-y-3 shadow-2xl relative z-[10001]">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-base">Configuration Supabase</h3>
+          <button id="closeSupabaseModalBtn" type="button" class="btn-ui text-xs">✕</button>
+        </div>
+        <div class="space-y-2.5 text-xs">
+          <div>
+            <label class="block font-semibold mb-1">URL du projet Supabase</label>
+            <input id="sbUrlInput" type="text" placeholder="https://xxxx.supabase.co" class="input-field" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1">Clé publique (anon key)</label>
+            <input id="sbKeyInput" type="password" placeholder="eyJhbGci..." class="input-field" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-semibold mb-1">Table Supabase</label>
+              <input id="sbTableInput" type="text" value="trips" class="input-field" />
+            </div>
+            <div>
+              <label class="block font-semibold mb-1">Code / ID de ce voyage</label>
+              <input id="sbTripIdInput" type="text" placeholder="sri-lanka-2027" class="input-field" />
+            </div>
+          </div>
+        </div>
+        <div id="supabaseFeedback" class="text-xs font-medium"></div>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button id="loadFromSupabaseBtn" type="button" class="btn-ui flex-1 justify-center">
+            Charger depuis Supabase
+          </button>
+          <button id="saveToSupabaseBtn" type="button" class="btn-ui btn-primary flex-1 justify-center">
+            Enregistrer & Sync
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const LEGACY_TRIP_STORAGE_KEY = "nomadflow_trip_state_v2";
+      const TRIPS_LIBRARY_KEY = "nomadflow_trips_library_v1";
+      const ACTIVE_TRIP_KEY_STORAGE = "nomadflow_active_trip_key_v1";
+      const SB_CONFIG_KEY = "nomadflow_sb_config_v1";
+      const THEME_KEY = "nomadflow_theme_v1";
+      const WEATHER_STORAGE_KEY = "nomadflow_weather_cache_v1";
+
+      const TRANSPORT_MODES = [
+        { value: "Avion / Vol", label: "✈️ Avion / Vol" },
+        { value: "Train", label: "🚆 Train" },
+        { value: "Voiture / Chauffeur", label: "🚗 Voiture / Chauffeur" },
+        { value: "Camping-car / Fourgon", label: "🚐 Camping-car / Fourgon" },
+        { value: "Tuk-tuk", label: "🛺 Tuk-tuk" },
+        { value: "Bus", label: "🚌 Bus" },
+        { value: "Ferry / Bateau", label: "⛴️ Ferry / Bateau" },
+        { value: "À pied / Autre", label: "🚶 À pied / Autre" }
+      ];
+
+      function isVanOrCamperMode(mode) {
+        return mode === "Camping-car / Fourgon";
+      }
+
+      const BLACK_N_ICON_SVG =
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Ccircle cx='256' cy='256' r='256' fill='%23000000'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='Arial,Helvetica,sans-serif' font-weight='bold' font-size='280'%3EN%3C/text%3E%3C/svg%3E";
+
+      function injectDynamicWebManifest() {
+        try {
+          const manifest = {
+            name: tripState?.title || "NomadFlow — Planificateur de Voyage",
+            short_name: "NomadFlow",
+            start_url: "./",
+            display: "standalone",
+            background_color: "#0f172a",
+            theme_color: "#0f172a",
+            icons: [
+              {
+                src: BLACK_N_ICON_SVG,
+                sizes: "512x512",
+                type: "image/svg+xml",
+                purpose: "any maskable"
+              }
+            ]
+          };
+          const serialized = JSON.stringify(manifest);
+          const blob = new Blob([serialized], { type: "application/manifest+json" });
+          const url = URL.createObjectURL(blob);
+          let link = document.querySelector('link[rel="manifest"]');
+          if (!link) {
+            link = document.createElement("link");
+            link.rel = "manifest";
+            document.head.appendChild(link);
+          }
+          if (link.href && link.href.startsWith("blob:")) {
+            URL.revokeObjectURL(link.href);
+          }
+          link.href = url;
+        } catch (_err) {}
+      }
+
+      function registerOfflineServiceWorker() {
+        if ("serviceWorker" in navigator && window.isSecureContext) {
+          try {
+            const swCode = `
+              const CACHE_NAME = 'nomadflow-cache-v1';
+              self.addEventListener('install', (event) => {
+                event.waitUntil(self.skipWaiting());
+              });
+              self.addEventListener('activate', (event) => {
+                event.waitUntil(self.clients.claim());
+              });
+              self.addEventListener('fetch', (event) => {
+                if (event.request.method !== 'GET') return;
+                event.respondWith(
+                  fetch(event.request).catch(() => caches.match(event.request))
+                );
+              });
+            `;
+            const blob = new Blob([swCode], { type: "application/javascript" });
+            const swUrl = URL.createObjectURL(blob);
+            navigator.serviceWorker.register(swUrl).catch(() => {});
+          } catch (_err) {}
+        }
+      }
+
+      function setStatus(message) {
+        const el = document.getElementById("syncStatusText");
+        if (el) el.textContent = message;
+      }
+
+      function updateConnectionStatus() {
+        const online = navigator.onLine;
+        setStatus(
+          online
+            ? "En ligne • Synchronisation locale & Supabase prête"
+            : "Hors ligne • Modifications enregistrées localement"
+        );
+      }
+
+      function slugifyTripId(str) {
+        return (
+          String(str || "voyage")
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "voyage"
+        );
+      }
+
+      function parseGoogleMyMaps(raw) {
+        const text = String(raw || "").trim();
+        if (!text) return null;
+        const srcMatch = text.match(/src=["']([^"']+)["']/i);
+        const candidate = srcMatch ? srcMatch[1] : text;
+        const midMatch = candidate.match(/[?&]mid=([^&"'\s]+)/i);
+        const mid = midMatch ? decodeURIComponent(midMatch[1]) : null;
+        if (mid) {
+          return {
+            mid,
+            embedUrl: `https://www.google.com/maps/d/u/0/embed?mid=${encodeURIComponent(mid)}`,
+            viewUrl: `https://www.google.com/maps/d/u/0/viewer?mid=${encodeURIComponent(mid)}`
+          };
+        }
+        if (/google\.[^/]+\/maps\/d\//i.test(candidate)) {
+          const embedUrl = candidate.includes("/embed")
+            ? candidate
+            : candidate.replace(/\/(edit|viewer)/i, "/embed");
+          return {
+            embedUrl,
+            viewUrl: candidate
+          };
+        }
+        return null;
+      }
+
+      function normalizeToIsoDate(val) {
+        if (!val) return null;
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const frMatch = s.match(/^(\d{2})\/(\d{2})\/(\d{2,4})$/);
+        if (frMatch) {
+          const day = frMatch[1];
+          const month = frMatch[2];
+          const year = frMatch[3].length === 2 ? `20${frMatch[3]}` : frMatch[3];
+          return `${year}-${month}-${day}`;
+        }
+        return null;
+      }
+
+      function formatIsoToFrShort(iso) {
+        const norm = normalizeToIsoDate(iso);
+        if (!norm) return "--/--/--";
+        const [y, m, d] = norm.split("-");
+        return `${d}/${m}/${y.slice(-2)}`;
+      }
+
+      function addDaysIso(iso, days) {
+        const norm = normalizeToIsoDate(iso);
+        if (!norm) return iso;
+        const dt = new Date(`${norm}T12:00:00Z`);
+        dt.setUTCDate(dt.getUTCDate() + (Number(days) || 0));
+        return dt.toISOString().slice(0, 10);
+      }
+
+      function formatTransportLabel(step) {
+        const mode = step.transportMode || "Transport";
+        const isVan = isVanOrCamperMode(mode);
+        const detail = !isVan && step.transport ? ` (${step.transport})` : "";
+        const hours = Number(step.transportHours) > 0 ? ` • ${step.transportHours}h` : "";
+        return `${mode}${detail}${hours}`;
+      }
+
+      function computeTripMetrics(trip) {
+        const isoStart = normalizeToIsoDate(trip?.startDate) || "2027-01-15";
+        let cursorIso = isoStart;
+        let nightsTotal = 0;
+        let budgetTotal = 0;
+        const steps = Array.isArray(trip?.steps) ? trip.steps : [];
+
+        steps.forEach((step) => {
+          const n = Math.max(0, Number(step.nights) || 0);
+          const extraDays = Math.floor((Math.max(0, Number(step.transportHours) || 0)) / 24);
+          nightsTotal += n;
+          cursorIso = addDaysIso(addDaysIso(cursorIso, n), extraDays);
+          const tCost = isVanOrCamperMode(step.transportMode) ? 0 : (Number(step.transportCost) || 0);
+          budgetTotal +=
+            tCost +
+            (Number(step.hotelCost) || 0) +
+            (Number(step.activityCost) || 0);
+        });
+
+        return {
+          startFr: formatIsoToFrShort(isoStart),
+          endFr: formatIsoToFrShort(cursorIso),
+          stepsCount: steps.length,
+          nights: nightsTotal,
+          budget: budgetTotal
+        };
+      }
+
+      function persistTripsLibrary() {
+        try {
+          localStorage.setItem(TRIPS_LIBRARY_KEY, JSON.stringify(tripsLibrary));
+          localStorage.setItem(ACTIVE_TRIP_KEY_STORAGE, activeTripKey);
+        } catch (_err) {}
+      }
+
+      function saveTripState(stateObj, markUpdated = true) {
+        if (!stateObj) return;
+        if (markUpdated) {
+          stateObj.localUpdatedAt = new Date().toISOString();
+        }
+        tripState = stateObj;
+        tripsLibrary[activeTripKey] = stateObj;
+        persistTripsLibrary();
+        try {
+          localStorage.setItem(LEGACY_TRIP_STORAGE_KEY, JSON.stringify(stateObj));
+        } catch (_err) {}
+        injectDynamicWebManifest();
+      }
+
+      function saveSupabaseConfig(cfg) {
+        sbConfig = {
+          url: String(cfg.url || "").trim().replace(/\/+$/, ""),
+          anonKey: String(cfg.anonKey || "").trim(),
+          table: String(cfg.table || "trips").trim() || "trips",
+          tripId: String(cfg.tripId || "").trim()
+        };
+        if (sbConfig.tripId && tripState) {
+          tripState.supabaseTripId = sbConfig.tripId;
+          saveTripState(tripState, false);
+        }
+        try {
+          localStorage.setItem(SB_CONFIG_KEY, JSON.stringify(sbConfig));
+        } catch (_err) {}
+      }
+
+      function getEffectiveSupabaseTripId() {
+        return (
+          String(tripState?.supabaseTripId || sbConfig?.tripId || slugifyTripId(tripState?.title)).trim() ||
+          "voyage-principal"
+        );
+      }
+
+      function saveWeatherCache() {
+        try {
+          localStorage.setItem(WEATHER_STORAGE_KEY, JSON.stringify(weatherCache));
+        } catch (_err) {}
+      }
+
+      function setViewMode(showHome) {
+        isHomeView = Boolean(showHome);
+        const homeEl = document.getElementById("tripsHomeView");
+        const activeEl = document.getElementById("activeTripView");
+        if (isHomeView) {
+          renderTripsHomeGrid();
+          homeEl?.classList.remove("hidden");
+          activeEl?.classList.add("hidden");
+        } else {
+          homeEl?.classList.add("hidden");
+          activeEl?.classList.remove("hidden");
+          renderApp();
+          if (!mapInstance) {
+            initMap();
+          } else {
+            setTimeout(() => mapInstance.invalidateSize(), 120);
+          }
+        }
+      }
+
+      let weatherCache = {};
+      try {
+        weatherCache = JSON.parse(localStorage.getItem(WEATHER_STORAGE_KEY) || "{}") || {};
+      } catch (_err) {
+        weatherCache = {};
+      }
+
+      let sbConfig = { url: "", anonKey: "", table: "trips", tripId: "" };
+      try {
+        sbConfig = { ...sbConfig, ...(JSON.parse(localStorage.getItem(SB_CONFIG_KEY) || "{}") || {}) };
+      } catch (_err) {}
+
+      const defaultTrip = {
+        id: "sri-lanka-2027",
+        supabaseTripId: "sri-lanka-2027",
+        title: "Aventure Sri Lanka",
+        startDate: "2027-01-15",
+        myMapsUrl: "",
+        preferredMapView: "street",
+        localUpdatedAt: new Date().toISOString(),
+        steps: [
+          {
+            id: "step-colombo",
+            city: "Colombo",
+            nights: 1,
+            transportMode: "Avion / Vol",
+            transportHours: 12,
+            hotel: "NH Collection Colombo",
+            bookingStatus: "booked",
+            bookingRef: "",
+            transport: "Vol international",
+            transportCost: 650,
+            hotelCost: 95,
+            activityCost: 30,
+            notes: "Arrivée et balade sur Galle Face."
+          }
+        ]
+      };
+
+      let tripsLibrary = {};
+      try {
+        tripsLibrary = JSON.parse(localStorage.getItem(TRIPS_LIBRARY_KEY) || "{}") || {};
+      } catch (_err) {
+        tripsLibrary = {};
+      }
+
+      if (!Object.keys(tripsLibrary).length) {
+        let legacyState = null;
+        try {
+          legacyState = JSON.parse(localStorage.getItem(LEGACY_TRIP_STORAGE_KEY) || "null");
+        } catch (_err) {}
+        const initialTrip = legacyState && Array.isArray(legacyState.steps) ? legacyState : defaultTrip;
+        const initialKey = initialTrip.id || "sri-lanka-2027";
+        initialTrip.id = initialKey;
+        initialTrip.supabaseTripId = initialTrip.supabaseTripId || sbConfig.tripId || slugifyTripId(initialTrip.title);
+        tripsLibrary[initialKey] = initialTrip;
+      }
+
+      let activeTripKey = localStorage.getItem(ACTIVE_TRIP_KEY_STORAGE) || Object.keys(tripsLibrary)[0];
+      if (!tripsLibrary[activeTripKey]) {
+        activeTripKey = Object.keys(tripsLibrary)[0];
+      }
+      let tripState = tripsLibrary[activeTripKey];
+      if (tripState.supabaseTripId && !sbConfig.tripId) {
+        sbConfig.tripId = tripState.supabaseTripId;
+      }
+
+      const expandedSteps = new Set();
+      let isHomeView = false;
+      let isMapFullscreen = false;
+      let mapInstance = null;
+      let streetLayer = null;
+      let satLayer = null;
+      let markersLayer = null;
+
+      function syncNewStepFormMode() {
+        const mode = document.getElementById("newStepTransportMode")?.value || "";
+        const isVan = isVanOrCamperMode(mode);
+        const transportDetailGroup = document.getElementById("newStepTransportDetailGroup");
+        const transportCostGroup = document.getElementById("newStepTransportCostGroup");
+        const hotelGroup = document.getElementById("newStepHotelGroup");
+        const statusGroup = document.getElementById("newStepBookingStatusGroup");
+        const refGroup = document.getElementById("newStepBookingRefGroup");
+        const hotelCostLabel = document.getElementById("newStepHotelCostLabel");
+
+        if (transportDetailGroup) transportDetailGroup.classList.toggle("hidden", isVan);
+        if (transportCostGroup) transportCostGroup.classList.toggle("hidden", isVan);
+        if (hotelGroup) hotelGroup.classList.toggle("hidden", isVan);
+        if (statusGroup) statusGroup.classList.toggle("hidden", isVan);
+        if (refGroup) refGroup.classList.toggle("hidden", isVan);
+        if (hotelCostLabel) {
+          hotelCostLabel.textContent = isVan ? "Prix aire / bivouac (€)" : "Prix hôtel (€)";
+        }
+      }
+
+      function renderTripsHomeGrid() {
+        const grid = document.getElementById("tripsCardsGrid");
+        if (!grid) return;
+        grid.innerHTML = "";
+
+        Object.entries(tripsLibrary).forEach(([key, trip]) => {
+          const metrics = computeTripMetrics(trip);
+          const isCurrent = key === activeTripKey;
+          const hasMyMaps = Boolean(parseGoogleMyMaps(trip.myMapsUrl));
+
+          const card = document.createElement("div");
+          card.className = `card-surface p-4 flex flex-col justify-between gap-3 cursor-pointer transition hover:border-rose-400 ${
+            isCurrent ? "ring-2 ring-rose-500/40" : ""
+          }`;
+          card.setAttribute("data-open-trip", key);
+
+          card.innerHTML = `
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="font-bold text-base">${escapeHtml(trip.title || "Voyage sans titre")}</h3>
+                ${
+                  isCurrent
+                    ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold text-white shrink-0" style="background: var(--accent)">Actif</span>`
+                    : ""
+                }
+              </div>
+              <div class="text-xs font-semibold" style="color: var(--muted)">
+                📅 ${metrics.startFr} → ${metrics.endFr}
+              </div>
+              <div class="flex flex-wrap gap-1.5 text-xs pt-1">
+                <span class="sub-surface px-2 py-1 font-semibold">${metrics.stepsCount} étape${metrics.stepsCount > 1 ? "s" : ""}</span>
+                <span class="sub-surface px-2 py-1 font-semibold">${metrics.nights} nuit${metrics.nights > 1 ? "s" : ""}</span>
+                <span class="sub-surface px-2 py-1 font-bold text-rose-500">${metrics.budget.toLocaleString("fr-FR")} €</span>
+                ${hasMyMaps ? `<span class="sub-surface px-2 py-1 font-semibold text-emerald-600 dark:text-emerald-400">📍 My Maps</span>` : ""}
+              </div>
+            </div>
+
+            <div class="pt-2 border-t flex items-center justify-between gap-2 text-xs" style="border-color: var(--border)">
+              <span class="truncate" style="color: var(--muted)">ID Sync : ${escapeHtml(trip.supabaseTripId || "non défini")}</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-duplicate-trip="${key}" class="btn-ui text-xs py-1 px-2" title="Dupliquer ce voyage">
+                  📋
+                </button>
+                ${
+                  Object.keys(tripsLibrary).length > 1
+                    ? `<button type="button" data-delete-trip="${key}" class="btn-ui text-xs py-1 px-2 text-rose-500" title="Supprimer ce voyage">✕</button>`
+                    : ""
+                }
+              </div>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+      }
+
+      function switchToTrip(key) {
+        if (!tripsLibrary[key]) return;
+        activeTripKey = key;
+        tripState = tripsLibrary[key];
+        expandedSteps.clear();
+        if (tripState.supabaseTripId) {
+          sbConfig.tripId = tripState.supabaseTripId;
+          saveSupabaseConfig(sbConfig);
+        }
+        persistTripsLibrary();
+        setViewMode(false);
+      }
+
+      function createNewTrip() {
+        const newKey = `trip-${Date.now()}`;
+        const count = Object.keys(tripsLibrary).length + 1;
+        const title = `Nouveau voyage #${count}`;
+        const newTrip = {
+          id: newKey,
+          supabaseTripId: slugifyTripId(title),
+          title,
+          startDate: new Date().toISOString().slice(0, 10),
+          myMapsUrl: "",
+          preferredMapView: "street",
+          localUpdatedAt: new Date().toISOString(),
+          steps: [
+            {
+              id: `step-${Date.now()}-1`,
+              city: "Étape 1",
+              nights: 2,
+              transportMode: "Avion / Vol",
+              transportHours: 0,
+              hotel: "",
+              bookingStatus: "todo",
+              bookingRef: "",
+              transport: "",
+              transportCost: 0,
+              hotelCost: 0,
+              activityCost: 0,
+              notes: ""
+            }
+          ]
+        };
+        tripsLibrary[newKey] = newTrip;
+        switchToTrip(newKey);
+      }
+
+      function weatherCodeToIcon(code) {
+        if (code === 0) return "☀️";
+        if ([1, 2].includes(code)) return "⛅";
+        if (code === 3) return "☁️";
+        if ([45, 48].includes(code)) return "🌫️";
+        if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return "🌧️";
+        if ([71, 73, 75, 85, 86].includes(code)) return "❄️";
+        if ([95, 96, 99].includes(code)) return "⛈️";
+        return "🌤️";
+      }
+
+      function buildCitySearchCandidates(cityName) {
+        const raw = String(cityName || "").trim();
+        if (!raw) return [];
+        const parts = raw
+          .split(/[\/|,;()-]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        return [...new Set([raw, ...parts])];
+      }
+
+      async function geocodeCity(cityName) {
+        if (!navigator.onLine) return null;
+        const candidates = buildCitySearchCandidates(cityName);
+        for (const candidate of candidates) {
+          try {
+            const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(candidate)}&count=1&language=fr&format=json`;
+            const res = await fetch(url);
+            const data = await res.json();
+            if (data?.results?.[0]) {
+              return { lat: data.results[0].latitude, lon: data.results[0].longitude };
+            }
+          } catch (_e) {}
+        }
+        return null;
+      }
+
+      async function fetchWeatherForStep(step, isoDate) {
+        if (!step || !isoDate) return;
+        const cacheKey = `${step.city}|${isoDate}`;
+        if (weatherCache[cacheKey]) return;
+        if (!navigator.onLine) {
+          weatherCache[cacheKey] = { unavailable: true };
+          renderWeatherBadge(step.id, cacheKey);
+          return;
+        }
+        weatherCache[cacheKey] = { loading: true };
+
+        try {
+          if (typeof step.lat !== "number" || typeof step.lon !== "number") {
+            const geo = await geocodeCity(step.city);
+            if (geo) {
+              step.lat = geo.lat;
+              step.lon = geo.lon;
+              saveTripState(tripState, false);
+              updateMapMarkers();
+            }
+          }
+          if (typeof step.lat !== "number" || typeof step.lon !== "number") {
+            weatherCache[cacheKey] = { unavailable: true };
+            renderWeatherBadge(step.id, cacheKey);
+            return;
+          }
+
+          const today = new Date();
+          const target = new Date(`${isoDate}T12:00:00Z`);
+          const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
+
+          let apiUrl = "";
+          let isSeasonal = false;
+          if (diffDays >= 0 && diffDays <= 14) {
+            apiUrl = `https://api.open-meteo.com/v1/forecast?latitude=${step.lat}&longitude=${step.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&start_date=${isoDate}&end_date=${isoDate}`;
+          } else {
+            isSeasonal = true;
+            const pastDate = `${today.getUTCFullYear() - 1}-${isoDate.slice(5)}`;
+            apiUrl = `https://archive-api.open-meteo.com/v1/archive?latitude=${step.lat}&longitude=${step.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&start_date=${pastDate}&end_date=${pastDate}`;
+          }
+
+          const res = await fetch(apiUrl);
+          const json = await res.json();
+          const maxT = json?.daily?.temperature_2m_max?.[0];
+          const minT = json?.daily?.temperature_2m_min?.[0];
+          const code = json?.daily?.weathercode?.[0];
+
+          if (typeof maxT === "number" && typeof minT === "number") {
+            weatherCache[cacheKey] = {
+              icon: weatherCodeToIcon(code),
+              min: Math.round(minT),
+              max: Math.round(maxT),
+              isSeasonal
+            };
+            saveWeatherCache();
+          } else {
+            weatherCache[cacheKey] = { unavailable: true };
+          }
+        } catch (_err) {
+          weatherCache[cacheKey] = { unavailable: true };
+        }
+        renderWeatherBadge(step.id, cacheKey);
+      }
+
+      function renderWeatherBadge(stepId, cacheKey) {
+        const el = document.getElementById(`weather-${stepId}`);
+        if (!el) return;
+        const info = weatherCache[cacheKey];
+        if (!info || info.loading) {
+          el.textContent = navigator.onLine ? "Météo..." : "Météo hors ligne";
+          return;
+        }
+        if (info.unavailable) {
+          el.textContent = "Météo n/d";
+          return;
+        }
+        el.textContent = `${info.icon} ${info.min}° / ${info.max}°C${info.isSeasonal ? " (moy.)" : ""}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function buildTransportSelectHtml(stepId, currentMode) {
+        const selected = currentMode || "Voiture / Chauffeur";
+        const optionsHtml = TRANSPORT_MODES.map(
+          (m) =>
+            `<option value="${escapeHtml(m.value)}" ${m.value === selected ? "selected" : ""}>${escapeHtml(m.label)}</option>`
+        ).join("");
+        return `<select data-field="transportMode" data-id="${stepId}" class="input-field">${optionsHtml}</select>`;
+      }
+
+      function syncMapDisplayMode() {
+        const mode = tripState.preferredMapView || (parseGoogleMyMaps(tripState.myMapsUrl) ? "mymaps" : "street");
+        const myMapsBtn = document.getElementById("mapLayerMyMapsBtn");
+        const streetBtn = document.getElementById("mapLayerStreetBtn");
+        const satBtn = document.getElementById("mapLayerSatBtn");
+        const configBar = document.getElementById("myMapsConfigBar");
+        const mapEl = document.getElementById("mapContainer");
+        const iframeEl = document.getElementById("myMapsIframe");
+        const emptyEl = document.getElementById("myMapsEmptyPlaceholder");
+        const urlInput = document.getElementById("myMapsUrlInput");
+        const extLink = document.getElementById("openMyMapsExternalLink");
+
+        [myMapsBtn, streetBtn, satBtn].forEach((b) => b && b.classList.remove("btn-primary"));
+
+        if (urlInput && document.activeElement !== urlInput) {
+          urlInput.value = tripState.myMapsUrl || "";
+        }
+
+        const parsedMap = parseGoogleMyMaps(tripState.myMapsUrl);
+        if (extLink) {
+          if (parsedMap?.viewUrl) {
+            extLink.href = parsedMap.viewUrl;
+            extLink.classList.remove("hidden");
+          } else {
+            extLink.classList.add("hidden");
+          }
+        }
+
+        if (mode === "mymaps") {
+          myMapsBtn?.classList.add("btn-primary");
+          configBar?.classList.remove("hidden");
+          mapEl?.classList.add("hidden");
+
+          if (parsedMap?.embedUrl) {
+            emptyEl?.classList.add("hidden");
+            emptyEl?.classList.remove("flex");
+            iframeEl?.classList.remove("hidden");
+            if (iframeEl && iframeEl.src !== parsedMap.embedUrl) {
+              iframeEl.src = parsedMap.embedUrl;
+            }
+          } else {
+            iframeEl?.classList.add("hidden");
+            emptyEl?.classList.remove("hidden");
+            emptyEl?.classList.add("flex");
+          }
+        } else {
+          configBar?.classList.add("hidden");
+          iframeEl?.classList.add("hidden");
+          emptyEl?.classList.add("hidden");
+          emptyEl?.classList.remove("flex");
+          mapEl?.classList.remove("hidden");
+
+          if (mode === "sat") {
+            satBtn?.classList.add("btn-primary");
+            if (mapInstance && streetLayer && satLayer) {
+              mapInstance.removeLayer(streetLayer);
+              satLayer.addTo(mapInstance);
+            }
+          } else {
+            streetBtn?.classList.add("btn-primary");
+            if (mapInstance && streetLayer && satLayer) {
+              mapInstance.removeLayer(satLayer);
+              streetLayer.addTo(mapInstance);
+            }
+          }
+          if (mapInstance) {
+            setTimeout(() => mapInstance.invalidateSize(), 100);
+          }
+        }
+      }
+
+      function renderApp() {
+        const titleInput = document.getElementById("tripTitleInput");
+        if (titleInput) titleInput.value = tripState.title || "Mon Voyage";
+
+        const isoStart = normalizeToIsoDate(tripState.startDate) || "2027-01-15";
+        tripState.startDate = isoStart;
+
+        const startDisplay = document.getElementById("startDateDisplayInput");
+        if (startDisplay) startDisplay.value = formatIsoToFrShort(isoStart);
+
+        const startPicker = document.getElementById("startDatePicker");
+        if (startPicker) startPicker.value = isoStart;
+
+        let totalNights = 0;
+        let totalBudget = 0;
+        let cursorIso = isoStart;
+
+        const container = document.getElementById("stepsListContainer");
+        if (!container) return;
+        container.innerHTML = "";
+
+        tripState.steps.forEach((step, index) => {
+          const nights = Math.max(0, Number(step.nights) || 0);
+          const transportHours = Math.max(0, Number(step.transportHours) || 0);
+          const transportExtraDays = Math.floor(transportHours / 24);
+          const stepStartIso = cursorIso;
+          const stepEndIso = addDaysIso(stepStartIso, nights);
+          cursorIso = addDaysIso(stepEndIso, transportExtraDays);
+          totalNights += nights;
+
+          const isBooked = step.bookingStatus === "booked";
+          const isVan = isVanOrCamperMode(step.transportMode);
+          const tCost = isVan ? 0 : (Number(step.transportCost) || 0);
+          const hCost = Number(step.hotelCost) || 0;
+          const aCost = Number(step.activityCost) || 0;
+          const stepTotal = tCost + hCost + aCost;
+          totalBudget += stepTotal;
+
+          const isExpanded = expandedSteps.has(step.id);
+          const cacheKey = `${step.city}|${stepStartIso}`;
+          const cachedWeather = weatherCache[cacheKey];
+          let weatherText = navigator.onLine ? "Météo..." : "Météo hors ligne";
+          if (cachedWeather && !cachedWeather.loading && !cachedWeather.unavailable) {
+            weatherText = `${cachedWeather.icon} ${cachedWeather.min}° / ${cachedWeather.max}°C${cachedWeather.isSeasonal ? " (moy.)" : ""}`;
+          } else if (cachedWeather?.unavailable) {
+            weatherText = "Météo n/d";
+          }
+
+          const card = document.createElement("article");
+          card.className = "sub-surface p-3 space-y-2";
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-full text-xs font-bold text-white" style="background: var(--accent)">
+                    Étape ${index + 1}
+                  </span>
+                  <h3 class="font-bold text-sm sm:text-base">${escapeHtml(step.city)}</h3>
+                  <span class="text-xs font-semibold px-2 py-0.5 rounded-md border" style="border-color: var(--border)">
+                    ${formatIsoToFrShort(stepStartIso)} → ${formatIsoToFrShort(stepEndIso)} (${nights} nuit${nights > 1 ? "s" : ""}${transportExtraDays > 0 ? ` + ${transportExtraDays}j trajet` : ""})
+                  </span>
+                  ${
+                    !isVan
+                      ? `
+                  <button
+                    type="button"
+                    data-action="toggle-booking"
+                    data-id="${step.id}"
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full border cursor-pointer ${
+                      isBooked
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
+                        : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"
+                    }"
+                    title="Cliquer pour basculer Réservé / À réserver"
+                  >
+                    ${isBooked ? "✅ Réservé" : "⏳ À réserver"}
+                  </button>
+                  `
+                      : ""
+                  }
+                </div>
+                <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs" style="color: var(--muted)">
+                  ${
+                    !isVan
+                      ? `<span>🏨 ${escapeHtml(step.hotel || "Hébergement à définir")}</span>
+                  ${step.bookingRef ? `<span>• 🔖 ${escapeHtml(step.bookingRef)}</span>` : ""}
+                  <span>•</span>`
+                      : step.hotel
+                        ? `<span>🚐 ${escapeHtml(step.hotel)}</span>
+                  <span>•</span>`
+                        : ""
+                  }
+                  <span>🚗 ${escapeHtml(formatTransportLabel(step))}</span>
+                  <span>•</span>
+                  <span id="weather-${step.id}" class="font-semibold text-sky-600 dark:text-sky-400">${weatherText}</span>
+                </div>
+              </div>
+
+              <div class="text-right shrink-0 space-y-1">
+                <div class="font-bold text-sm text-rose-500">${stepTotal.toLocaleString("fr-FR")} €</div>
+                <div class="flex items-center justify-end gap-1 no-print">
+                  <button
+                    type="button"
+                    data-action="move-up"
+                    data-id="${step.id}"
+                    class="btn-ui text-xs py-1 px-1.5 ${index === 0 ? "opacity-40 pointer-events-none" : ""}"
+                    title="Monter cette étape"
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    data-action="move-down"
+                    data-id="${step.id}"
+                    class="btn-ui text-xs py-1 px-1.5 ${index === tripState.steps.length - 1 ? "opacity-40 pointer-events-none" : ""}"
+                    title="Descendre cette étape"
+                  >
+                    ↓
+                  </button>
+                  <button type="button" data-action="toggle" data-id="${step.id}" class="btn-ui text-xs py-1 px-2">
+                    ${isExpanded ? "Masquer" : "Détails"}
+                  </button>
+                  <button type="button" data-action="delete" data-id="${step.id}" class="btn-ui text-xs py-1 px-2 text-rose-500" title="Supprimer">
+                    ✕
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            ${
+              isExpanded
+                ? `
+              <div class="pt-2.5 mt-2 border-t grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs" style="border-color: var(--border)">
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Ville / Étape</label>
+                  <input data-field="city" data-id="${step.id}" type="text" value="${escapeHtml(step.city)}" class="input-field" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Nombre de nuits</label>
+                  <input data-field="nights" data-id="${step.id}" type="number" min="0" value="${nights}" class="input-field" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Moyen de transport</label>
+                  ${buildTransportSelectHtml(step.id, step.transportMode)}
+                </div>
+                ${
+                  !isVan
+                    ? `
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Hôtel / Hébergement</label>
+                  <input data-field="hotel" data-id="${step.id}" type="text" value="${escapeHtml(step.hotel || "")}" class="input-field" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Statut réservation</label>
+                  <select data-field="bookingStatus" data-id="${step.id}" class="input-field">
+                    <option value="todo" ${!isBooked ? "selected" : ""}>⏳ À réserver</option>
+                    <option value="booked" ${isBooked ? "selected" : ""}>✅ Réservé</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">N° / Lien de réservation</label>
+                  <input data-field="bookingRef" data-id="${step.id}" type="text" placeholder="Ex : Réf Booking #482910 ou lien..." value="${escapeHtml(step.bookingRef || "")}" class="input-field" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Précision transport / vol</label>
+                  <input data-field="transport" data-id="${step.id}" type="text" value="${escapeHtml(step.transport || "")}" class="input-field" />
+                </div>
+                `
+                    : `
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Spot / Aire / Bivouac (optionnel)</label>
+                  <input data-field="hotel" data-id="${step.id}" type="text" placeholder="Ex : Aire de camping-car, spot..." value="${escapeHtml(step.hotel || "")}" class="input-field" />
+                </div>
+                `
+                }
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Durée transport (heures)</label>
+                  <input data-field="transportHours" data-id="${step.id}" type="number" min="0" step="0.5" value="${transportHours}" class="input-field" />
+                </div>
+                ${
+                  !isVan
+                    ? `
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Prix transport / vol (€)</label>
+                  <input data-field="transportCost" data-id="${step.id}" type="number" min="0" value="${tCost}" class="input-field" />
+                </div>
+                `
+                    : ""
+                }
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">${isVan ? "Prix aire / bivouac (€)" : "Prix hôtel (€)"}</label>
+                  <input data-field="hotelCost" data-id="${step.id}" type="number" min="0" value="${hCost}" class="input-field" />
+                </div>
+                <div>
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Prix activités / divers (€)</label>
+                  <input data-field="activityCost" data-id="${step.id}" type="number" min="0" value="${aCost}" class="input-field" />
+                </div>
+                <div class="sm:col-span-2 lg:col-span-3">
+                  <label class="block font-semibold mb-1" style="color: var(--muted)">Notes & visites</label>
+                  <input data-field="notes" data-id="${step.id}" type="text" value="${escapeHtml(step.notes || "")}" class="input-field" />
+                </div>
+              </div>
+            `
+                : ""
+            }
+          `;
+          container.appendChild(card);
+
+          if (!cachedWeather && navigator.onLine) {
+            setTimeout(() => fetchWeatherForStep(step, stepStartIso), index * 120);
+          }
+        });
+
+        document.getElementById("endDateDisplay").textContent = formatIsoToFrShort(cursorIso);
+        document.getElementById("totalStepsDisplay").textContent = `${tripState.steps.length} étape${tripState.steps.length > 1 ? "s" : ""}`;
+        document.getElementById("totalNightsDisplay").textContent = `${totalNights} nuit${totalNights > 1 ? "s" : ""}`;
+        document.getElementById("totalBudgetDisplay").textContent = `${totalBudget.toLocaleString("fr-FR")} €`;
+
+        updateMapMarkers();
+        syncMapDisplayMode();
+      }
+
+      function initMap() {
+        const mapEl = document.getElementById("mapContainer");
+        if (!mapEl || mapInstance) return;
+
+        if (typeof L === "undefined") {
+          mapEl.innerHTML = `<div class="h-full flex items-center justify-center p-4 text-center text-xs" style="color: var(--muted)">Carte indisponible hors ligne pour le moment. Vos étapes restent consultables et modifiables.</div>`;
+          return;
+        }
+
+        try {
+          mapInstance = L.map(mapEl, { zoomControl: true }).setView([7.6, 80.5], 7);
+          streetLayer = L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+            maxZoom: 20,
+            subdomains: ["mt0", "mt1", "mt2", "mt3"],
+            attribution: "&copy; Google Maps"
+          }).addTo(mapInstance);
+
+          satLayer = L.tileLayer("https://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}", {
+            maxZoom: 20,
+            subdomains: ["mt0", "mt1", "mt2", "mt3"],
+            attribution: "&copy; Google Satellite"
+          });
+
+          markersLayer = L.layerGroup().addTo(mapInstance);
+          updateMapMarkers();
+        } catch (_err) {
+          mapEl.innerHTML = `<div class="h-full flex items-center justify-center p-4 text-center text-xs" style="color: var(--muted)">Affichage carte suspendu hors connexion.</div>`;
+        }
+      }
+
+      function updateMapMarkers() {
+        if (!mapInstance || !markersLayer || typeof L === "undefined") return;
+        markersLayer.clearLayers();
+        const coords = [];
+
+        tripState.steps.forEach((step, idx) => {
+          if (typeof step.lat === "number" && typeof step.lon === "number") {
+            const pt = [step.lat, step.lon];
+            coords.push(pt);
+            L.marker(pt)
+              .bindPopup(`<strong>${idx + 1}. ${escapeHtml(step.city)}</strong><br/>${escapeHtml(step.hotel || "")}`)
+              .addTo(markersLayer);
+          }
+        });
+
+        if (coords.length > 1) {
+          L.polyline(coords, { color: "#f43f5e", weight: 3 }).addTo(markersLayer);
+        }
+        if (coords.length > 0) {
+          mapInstance.fitBounds(coords, { padding: [30, 30], maxZoom: 11 });
+        }
+      }
+
+      function toggleMapFullscreen(forceState) {
+        const wrapper = document.getElementById("mapCardWrapper");
+        const btn = document.getElementById("toggleMapFullscreenBtn");
+        if (!wrapper || !btn) return;
+        isMapFullscreen = typeof forceState === "boolean" ? forceState : !isMapFullscreen;
+        wrapper.classList.toggle("map-fullscreen", isMapFullscreen);
+        btn.textContent = isMapFullscreen ? "✕ Réduire la carte" : "⛶ Plein écran";
+        if (mapInstance) {
+          setTimeout(() => mapInstance.invalidateSize(), 150);
+        }
+      }
+
+      async function fetchFromSupabase(includeMeta = false) {
+        const effectiveTripId = getEffectiveSupabaseTripId();
+        if (!navigator.onLine) {
+          throw new Error("Vous êtes hors ligne : les modifications locales sont enregistrées et seront synchronisées dès le retour du réseau.");
+        }
+        if (!sbConfig.url || !sbConfig.anonKey || !effectiveTripId) {
+          throw new Error("Renseignez d'abord l'URL Supabase, la clé publique et le Code / ID de ce voyage.");
+        }
+        const endpoint = `${sbConfig.url}/rest/v1/${encodeURIComponent(sbConfig.table)}?id=eq.${encodeURIComponent(effectiveTripId)}&select=data,updated_at`;
+        const response = await fetch(endpoint, {
+          headers: {
+            apikey: sbConfig.anonKey,
+            Authorization: `Bearer ${sbConfig.anonKey}`
+          }
+        });
+        if (!response.ok) {
+          const text = await response.text();
+          throw new Error(`Erreur Supabase (${response.status}) : ${text || response.statusText}`);
+        }
+        const rows = await response.json();
+        if (!Array.isArray(rows) || rows.length === 0 || !rows[0].data) {
+          throw new Error(`Aucun voyage trouvé avec l'ID "${effectiveTripId}".`);
+        }
+        return includeMeta ? { data: rows[0].data, updatedAt: rows[0].updated_at || null } : rows[0].data;
+      }
+
+      async function pushToSupabase() {
+        const effectiveTripId = getEffectiveSupabaseTripId();
+        if (!navigator.onLine) {
+          throw new Error("Vous êtes hors ligne : sauvegarde locale conservée sur cet appareil.");
+        }
+        if (!sbConfig.url || !sbConfig.anonKey || !effectiveTripId) {
+          throw new Error("Renseignez d'abord l'URL Supabase, la clé publique et le Code / ID de ce voyage.");
+        }
+        const nowIso = new Date().toISOString();
+        tripState.localUpdatedAt = nowIso;
+        tripState.supabaseTripId = effectiveTripId;
+        saveTripState(tripState, false);
+
+        const endpoint = `${sbConfig.url}/rest/v1/${encodeURIComponent(sbConfig.table)}?on_conflict=id`;
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: sbConfig.anonKey,
+            Authorization: `Bearer ${sbConfig.anonKey}`,
+            Prefer: "resolution=merge-duplicates,return=representation"
+          },
+          body: JSON.stringify([
+            {
+              id: effectiveTripId,
+              data: tripState,
+              updated_at: nowIso
+            }
+          ])
+        });
+        if (!response.ok) {
+          const text = await response.text();
+          throw new Error(`Erreur sauvegarde Supabase (${response.status}) : ${text || response.statusText}`);
+        }
+      }
+
+      async function smartSyncWithSupabase() {
+        if (!navigator.onLine) {
+          throw new Error("Hors ligne : vos modifications locales sont sûres, réessayez Sync avec du réseau.");
+        }
+        const localTime = tripState?.localUpdatedAt ? Date.parse(tripState.localUpdatedAt) : 0;
+        let remoteRecord = null;
+        try {
+          remoteRecord = await fetchFromSupabase(true);
+        } catch (err) {
+          if (String(err.message || "").includes("Aucun voyage trouvé")) {
+            await pushToSupabase();
+            return "pushed";
+          }
+          throw err;
+        }
+
+        const remoteTime = remoteRecord?.updatedAt ? Date.parse(remoteRecord.updatedAt) : 0;
+        if (remoteRecord?.data && remoteTime > localTime) {
+          const loaded = remoteRecord.data;
+          loaded.id = activeTripKey;
+          loaded.supabaseTripId = getEffectiveSupabaseTripId();
+          loaded.localUpdatedAt = remoteRecord.updatedAt;
+          saveTripState(loaded, false);
+          renderApp();
+          return "pulled";
+        }
+
+        await pushToSupabase();
+        return "pushed";
+      }
+
+      function initTheme() {
+        const saved = localStorage.getItem(THEME_KEY);
+        const isDark = saved === "dark";
+        document.body.classList.toggle("dark", isDark);
+        const icon = document.getElementById("themeIcon");
+        if (icon) icon.textContent = isDark ? "☀️" : "🌙";
+      }
+
+      window.addEventListener("online", () => {
+        updateConnectionStatus();
+        if (!isHomeView) renderApp();
+      });
+
+      window.addEventListener("offline", () => {
+        updateConnectionStatus();
+        if (!isHomeView) renderApp();
+      });
+
+      document.getElementById("themeToggleBtn").addEventListener("click", () => {
+        const isDark = !document.body.classList.contains("dark");
+        document.body.classList.toggle("dark", isDark);
+        localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+        document.getElementById("themeIcon").textContent = isDark ? "☀️" : "🌙";
+      });
+
+      document.getElementById("toggleHomeTripsBtn").addEventListener("click", () => {
+        setViewMode(!isHomeView);
+      });
+
+      document.getElementById("createNewTripCardBtn").addEventListener("click", () => {
+        createNewTrip();
+      });
+
+      document.getElementById("tripsCardsGrid").addEventListener("click", (e) => {
+        const dupBtn = e.target.closest("[data-duplicate-trip]");
+        if (dupBtn) {
+          e.stopPropagation();
+          const sourceKey = dupBtn.getAttribute("data-duplicate-trip");
+          const source = tripsLibrary[sourceKey];
+          if (!source) return;
+          const copyKey = `trip-${Date.now()}`;
+          const copyTrip = JSON.parse(JSON.stringify(source));
+          copyTrip.id = copyKey;
+          copyTrip.title = `${source.title} (copie)`;
+          copyTrip.supabaseTripId = `${source.supabaseTripId || "voyage"}-copie`;
+          copyTrip.localUpdatedAt = new Date().toISOString();
+          tripsLibrary[copyKey] = copyTrip;
+          persistTripsLibrary();
+          renderTripsHomeGrid();
+          return;
+        }
+
+        const delBtn = e.target.closest("[data-delete-trip]");
+        if (delBtn) {
+          e.stopPropagation();
+          const delKey = delBtn.getAttribute("data-delete-trip");
+          if (Object.keys(tripsLibrary).length <= 1) return;
+          delete tripsLibrary[delKey];
+          if (activeTripKey === delKey) {
+            activeTripKey = Object.keys(tripsLibrary)[0];
+            tripState = tripsLibrary[activeTripKey];
+          }
+          persistTripsLibrary();
+          renderTripsHomeGrid();
+          return;
+        }
+
+        const card = e.target.closest("[data-open-trip]");
+        if (card) {
+          switchToTrip(card.getAttribute("data-open-trip"));
+        }
+      });
+
+      document.getElementById("tripTitleInput").addEventListener("input", (e) => {
+        tripState.title = e.target.value;
+        saveTripState(tripState, true);
+      });
+
+      document.getElementById("startDateDisplayInput").addEventListener("change", (e) => {
+        const iso = normalizeToIsoDate(e.target.value);
+        if (iso) {
+          tripState.startDate = iso;
+          saveTripState(tripState, true);
+          renderApp();
+        } else {
+          e.target.value = formatIsoToFrShort(tripState.startDate);
+        }
+      });
+
+      document.getElementById("startDatePicker").addEventListener("change", (e) => {
+        if (e.target.value) {
+          tripState.startDate = e.target.value;
+          saveTripState(tripState, true);
+          renderApp();
+        }
+      });
+
+      const addDrawer = document.getElementById("addStepDrawer");
+      document.getElementById("newStepTransportMode").addEventListener("change", syncNewStepFormMode);
+      syncNewStepFormMode();
+
+      document.getElementById("toggleAddFormBtn").addEventListener("click", () => {
+        if (isHomeView) setViewMode(false);
+        syncNewStepFormMode();
+        addDrawer.classList.toggle("hidden");
+      });
+      document.getElementById("closeAddFormBtn").addEventListener("click", () => {
+        addDrawer.classList.add("hidden");
+      });
+
+      document.getElementById("addStepForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const city = document.getElementById("newStepCity").value.trim();
+        if (!city) return;
+        const transportMode = document.getElementById("newStepTransportMode").value || "Voiture / Chauffeur";
+        const isVan = isVanOrCamperMode(transportMode);
+        const step = {
+          id: `step-${Date.now()}`,
+          city,
+          nights: Math.max(0, Number(document.getElementById("newStepNights").value) || 0),
+          hotel: isVan ? "" : document.getElementById("newStepHotel").value.trim(),
+          bookingStatus: isVan ? "booked" : document.getElementById("newStepBookingStatus").value || "todo",
+          bookingRef: isVan ? "" : document.getElementById("newStepBookingRef").value.trim(),
+          transportMode,
+          transport: isVan ? "" : document.getElementById("newStepTransport").value.trim(),
+          transportHours: Math.max(0, Number(document.getElementById("newStepTransportHours").value) || 0),
+          transportCost: isVan ? 0 : Math.max(0, Number(document.getElementById("newStepTransportCost").value) || 0),
+          hotelCost: Math.max(0, Number(document.getElementById("newStepHotelCost").value) || 0),
+          activityCost: Math.max(0, Number(document.getElementById("newStepActivityCost").value) || 0),
+          notes: ""
+        };
+        tripState.steps.push(step);
+        saveTripState(tripState, true);
+        e.target.reset();
+        document.getElementById("newStepNights").value = "2";
+        document.getElementById("newStepTransportMode").value = "Voiture / Chauffeur";
+        document.getElementById("newStepTransportHours").value = "0";
+        document.getElementById("newStepBookingStatus").value = "todo";
+        syncNewStepFormMode();
+        addDrawer.classList.add("hidden");
+        renderApp();
+      });
+
+      document.getElementById("reverseRouteBtn").addEventListener("click", () => {
+        if (tripState.steps.length < 2) return;
+        tripState.steps.reverse();
+        saveTripState(tripState, true);
+        renderApp();
+        setStatus("Itinéraire inversé et dates recalculées.");
+      });
+
+      document.getElementById("stepsListContainer").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-action]");
+        if (!btn) return;
+        const id = btn.getAttribute("data-id");
+        const action = btn.getAttribute("data-action");
+        const idx = tripState.steps.findIndex((s) => s.id === id);
+        if (idx === -1) return;
+
+        if (action === "toggle") {
+          if (expandedSteps.has(id)) expandedSteps.delete(id);
+          else expandedSteps.add(id);
+          renderApp();
+        } else if (action === "toggle-booking") {
+          tripState.steps[idx].bookingStatus = tripState.steps[idx].bookingStatus === "booked" ? "todo" : "booked";
+          saveTripState(tripState, true);
+          renderApp();
+        } else if (action === "move-up" && idx > 0) {
+          const [moved] = tripState.steps.splice(idx, 1);
+          tripState.steps.splice(idx - 1, 0, moved);
+          saveTripState(tripState, true);
+          renderApp();
+        } else if (action === "move-down" && idx < tripState.steps.length - 1) {
+          const [moved] = tripState.steps.splice(idx, 1);
+          tripState.steps.splice(idx + 1, 0, moved);
+          saveTripState(tripState, true);
+          renderApp();
+        } else if (action === "delete") {
+          tripState.steps = tripState.steps.filter((s) => s.id !== id);
+          expandedSteps.delete(id);
+          saveTripState(tripState, true);
+          renderApp();
+        }
+      });
+
+      document.getElementById("stepsListContainer").addEventListener("change", (e) => {
+        const control = e.target.closest("[data-field]");
+        if (!control) return;
+        const id = control.getAttribute("data-id");
+        const field = control.getAttribute("data-field");
+        const step = tripState.steps.find((s) => s.id === id);
+        if (!step) return;
+
+        if (["nights", "transportHours", "transportCost", "hotelCost", "activityCost"].includes(field)) {
+          step[field] = Math.max(0, Number(control.value) || 0);
+        } else {
+          step[field] = control.value;
+          if (field === "city") {
+            delete step.lat;
+            delete step.lon;
+          }
+          if (field === "transportMode" && isVanOrCamperMode(control.value)) {
+            step.transportCost = 0;
+            step.transport = "";
+          }
+        }
+        saveTripState(tripState, true);
+        renderApp();
+      });
+
+      document.getElementById("mapLayerMyMapsBtn").addEventListener("click", () => {
+        tripState.preferredMapView = "mymaps";
+        saveTripState(tripState, true);
+        syncMapDisplayMode();
+      });
+
+      document.getElementById("mapLayerStreetBtn").addEventListener("click", () => {
+        tripState.preferredMapView = "street";
+        saveTripState(tripState, true);
+        syncMapDisplayMode();
+      });
+
+      document.getElementById("mapLayerSatBtn").addEventListener("click", () => {
+        tripState.preferredMapView = "sat";
+        saveTripState(tripState, true);
+        syncMapDisplayMode();
+      });
+
+      document.getElementById("saveMyMapsUrlBtn").addEventListener("click", () => {
+        const raw = document.getElementById("myMapsUrlInput").value.trim();
+        tripState.myMapsUrl = raw;
+        tripState.preferredMapView = "mymaps";
+        saveTripState(tripState, true);
+        syncMapDisplayMode();
+        if (raw && !parseGoogleMyMaps(raw)) {
+          setStatus("Lien My Maps non reconnu : vérifie qu'il contient /maps/d/... ou mid=...");
+        } else if (raw) {
+          setStatus("Carte Google My Maps associée à ce voyage !");
+        }
+      });
+
+      document.getElementById("toggleMapFullscreenBtn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleMapFullscreen();
+      });
+
+      document.getElementById("mapContainer").addEventListener("click", () => {
+        if (!isMapFullscreen) toggleMapFullscreen(true);
+      });
+
+      document.getElementById("exportJsonBtn").addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(tripState, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${slugifyTripId(tripState.title)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById("importJsonBtn").addEventListener("click", () => {
+        document.getElementById("importJsonFile").click();
+      });
+
+      document.getElementById("importJsonFile").addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (parsed && Array.isArray(parsed.steps)) {
+              parsed.id = activeTripKey;
+              saveTripState(parsed, true);
+              renderApp();
+              setStatus("Fichier JSON importé avec succès.");
+            }
+          } catch (_err) {
+            setStatus("Fichier JSON invalide.");
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById("printRoadbookBtn").addEventListener("click", () => {
+        window.print();
+      });
+
+      const sbModal = document.getElementById("supabaseModal");
+      function setSupabaseFeedback(msg, isError = false) {
+        const fb = document.getElementById("supabaseFeedback");
+        fb.textContent = msg;
+        fb.style.color = isError ? "#f43f5e" : "#10b981";
+      }
+
+      document.getElementById("openSupabaseModalBtn").addEventListener("click", () => {
+        document.getElementById("sbUrlInput").value = sbConfig.url || "";
+        document.getElementById("sbKeyInput").value = sbConfig.anonKey || "";
+        document.getElementById("sbTableInput").value = sbConfig.table || "trips";
+        document.getElementById("sbTripIdInput").value = getEffectiveSupabaseTripId();
+        setSupabaseFeedback("");
+        sbModal.classList.remove("hidden");
+        sbModal.classList.add("flex");
+      });
+
+      document.getElementById("closeSupabaseModalBtn").addEventListener("click", () => {
+        sbModal.classList.add("hidden");
+        sbModal.classList.remove("flex");
+      });
+
+      document.getElementById("loadFromSupabaseBtn").addEventListener("click", async () => {
+        try {
+          saveSupabaseConfig({
+            url: document.getElementById("sbUrlInput").value,
+            anonKey: document.getElementById("sbKeyInput").value,
+            table: document.getElementById("sbTableInput").value,
+            tripId: document.getElementById("sbTripIdInput").value
+          });
+          setSupabaseFeedback("Chargement depuis Supabase...");
+          const remoteRecord = await fetchFromSupabase(true);
+          const loadedTrip = remoteRecord.data;
+          loadedTrip.id = activeTripKey;
+          loadedTrip.supabaseTripId = getEffectiveSupabaseTripId();
+          loadedTrip.localUpdatedAt = remoteRecord.updatedAt || new Date().toISOString();
+          saveTripState(loadedTrip, false);
+          renderApp();
+          setSupabaseFeedback("Voyage chargé avec succès !");
+          setStatus("Voyage synchronisé depuis Supabase.");
+        } catch (err) {
+          setSupabaseFeedback(err.message, true);
+        }
+      });
+
+      document.getElementById("saveToSupabaseBtn").addEventListener("click", async () => {
+        try {
+          saveSupabaseConfig({
+            url: document.getElementById("sbUrlInput").value,
+            anonKey: document.getElementById("sbKeyInput").value,
+            table: document.getElementById("sbTableInput").value,
+            tripId: document.getElementById("sbTripIdInput").value
+          });
+          setSupabaseFeedback("Enregistrement sur Supabase...");
+          await pushToSupabase();
+          setSupabaseFeedback("Enregistré et synchronisé !");
+          setStatus("Voyage enregistré sur Supabase.");
+        } catch (err) {
+          setSupabaseFeedback(err.message, true);
+        }
+      });
+
+      document.getElementById("syncNowBtn").addEventListener("click", async () => {
+        try {
+          setStatus("Synchronisation Supabase en cours...");
+          const direction = await smartSyncWithSupabase();
+          if (direction === "pulled") {
+            setStatus("Dernières modifications récupérées depuis Supabase.");
+          } else {
+            setStatus("Modifications locales envoyées vers Supabase.");
+          }
+        } catch (err) {
+          setStatus(`Sync impossible : ${err.message}`);
+        }
+      });
+
+      initTheme();
+      injectDynamicWebManifest();
+      registerOfflineServiceWorker();
+      updateConnectionStatus();
+      renderApp();
+      initMap();
+    </script>
+  </body>
+</html>
