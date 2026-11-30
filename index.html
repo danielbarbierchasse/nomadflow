@@ -623,6 +623,28 @@
         return `${d}/${m}/${y.slice(-2)}`;
       }
 
+      // Formate une date ISO ou un timestamp en "JJ/MM/AA à HH:MM" pour les vignettes
+      function formatCreatedAtFr(rawDate) {
+        const parsed = rawDate ? new Date(rawDate) : null;
+        if (!parsed || Number.isNaN(parsed.getTime())) {
+          return null;
+        }
+        const day = String(parsed.getDate()).padStart(2, "0");
+        const month = String(parsed.getMonth() + 1).padStart(2, "0");
+        const year = String(parsed.getFullYear()).slice(-2);
+        const hours = String(parsed.getHours()).padStart(2, "0");
+        const minutes = String(parsed.getMinutes()).padStart(2, "0");
+        return `${day}/${month}/${year} à ${hours}:${minutes}`;
+      }
+
+      // Garantit qu'un voyage possède une date de création stable (createdAt)
+      function ensureTripCreatedAt(trip, fallbackIso = null) {
+        if (!trip || typeof trip !== "object") return;
+        const candidate = trip.createdAt || fallbackIso || trip.localUpdatedAt;
+        const dt = candidate ? new Date(candidate) : new Date();
+        trip.createdAt = Number.isNaN(dt.getTime()) ? new Date().toISOString() : dt.toISOString();
+      }
+
       function addDaysIso(iso, days) {
         const norm = normalizeToIsoDate(iso);
         if (!norm) return iso;
@@ -676,6 +698,7 @@
 
       function saveTripState(stateObj, markUpdated = true) {
         if (!stateObj) return;
+        ensureTripCreatedAt(stateObj);
         if (markUpdated) {
           stateObj.localUpdatedAt = new Date().toISOString();
         }
@@ -851,6 +874,7 @@
         activeTripKey = Object.keys(tripsLibrary)[0];
       }
       let tripState = tripsLibrary[activeTripKey];
+      ensureTripCreatedAt(tripState);
       if (tripState.supabaseTripId && !sbConfig.tripId) {
         sbConfig.tripId = tripState.supabaseTripId;
       }
@@ -889,7 +913,9 @@
         grid.innerHTML = "";
 
         Object.entries(tripsLibrary).forEach(([key, trip]) => {
+          ensureTripCreatedAt(trip);
           const metrics = computeTripMetrics(trip);
+          const createdLabel = formatCreatedAtFr(trip.createdAt);
           const isCurrent = key === activeTripKey;
           const hasMyMaps = Boolean(parseGoogleMyMaps(trip.myMapsUrl));
 
@@ -912,6 +938,11 @@
               <div class="text-xs font-semibold" style="color: var(--muted)">
                 📅 ${metrics.startFr} → ${metrics.endFr}
               </div>
+              ${
+                createdLabel
+                  ? `<div class="text-[11px]" style="color: var(--muted)">🕒 Créé le ${escapeHtml(createdLabel)}</div>`
+                  : ""
+              }
               <div class="flex flex-wrap gap-1.5 text-xs pt-1">
                 <span class="sub-surface px-2 py-1 font-semibold">${metrics.stepsCount} étape${metrics.stepsCount > 1 ? "s" : ""}</span>
                 <span class="sub-surface px-2 py-1 font-semibold">${metrics.nights} nuit${metrics.nights > 1 ? "s" : ""}</span>
@@ -952,6 +983,7 @@
         const count = Object.keys(tripsLibrary).length + 1;
         const title = `Nouveau voyage #${count}`;
         const uniqueSyncId = `${slugifyTripId(title)}-${Date.now().toString(36).slice(-4)}`;
+        const nowIso = new Date().toISOString();
         const newTrip = {
           id: newKey,
           supabaseTripId: uniqueSyncId,
@@ -959,7 +991,8 @@
           startDate: new Date().toISOString().slice(0, 10),
           myMapsUrl: "",
           preferredMapView: "street",
-          localUpdatedAt: new Date().toISOString(),
+          createdAt: nowIso,
+          localUpdatedAt: nowIso,
           syncedWithSupabase: false,
           steps: [
             {
@@ -1027,12 +1060,25 @@
           headers: {
             apikey: sbConfig.anonKey,
             Authorization: `Bearer ${sbConfig.anonKey}`,
-            Prefer: "return=minimal"
+            Prefer: "return=representation"
           }
         });
         if (!response.ok) {
-          // Si DELETE est bloqué côté Supabase (RLS), on écrase la ligne avec un marqueur de suppression horodaté
-          const deletedAt = loadDeletedTripsMap()[targetId] || new Date().toISOString();
+          const text = await response.text();
+          throw new Error(`Erreur suppression Supabase (${response.status}) : ${text || response.statusText}`);
+        }
+
+        // Vérifie si la ligne existe encore côté Supabase (par exemple si la politique RLS ignore DELETE)
+        let remainingRows = [];
+        try {
+          remainingRows = await response.json();
+        } catch (_parseErr) {
+          remainingRows = [];
+        }
+
+        if (Array.isArray(remainingRows) && remainingRows.length > 0) {
+          const deletedAt = new Date(Date.now() + 2000).toISOString();
+          markTripAsDeleted(targetId, deletedAt);
           const upsertEndpoint = `${sbConfig.url}/rest/v1/${encodeURIComponent(table)}?on_conflict=id`;
           const fallbackRes = await fetch(upsertEndpoint, {
             method: "POST",
@@ -1054,11 +1100,27 @@
             ])
           });
           if (!fallbackRes.ok) {
-            const text = await response.text();
-            throw new Error(`Erreur suppression Supabase (${response.status}) : ${text || response.statusText}`);
+            const text = await fallbackRes.text();
+            throw new Error(`Erreur marquage suppression Supabase (${fallbackRes.status}) : ${text || fallbackRes.statusText}`);
           }
         }
         return true;
+      }
+
+      function findLocalTripKeysForRemoteId(remoteId) {
+        const cleanRemote = String(remoteId || "").trim();
+        if (!cleanRemote) return [];
+        return Object.keys(tripsLibrary).filter((key) => {
+          const t = tripsLibrary[key];
+          return (
+            key === cleanRemote ||
+            key === `trip-${cleanRemote}` ||
+            t?.id === cleanRemote ||
+            t?.id === `trip-${cleanRemote}` ||
+            t?.supabaseTripId === cleanRemote ||
+            getEffectiveSupabaseTripId(t) === cleanRemote
+          );
+        });
       }
 
       async function refreshTripsLibraryFromSupabase() {
@@ -1071,32 +1133,35 @@
           const rows = await fetchRemoteTripsList();
           const deletedMap = loadDeletedTripsMap();
 
-          // Synchronise les marqueurs de suppression enregistrés sur Supabase
+          // 1. Traite d'abord toutes les suppressions distantes (__deleted: true)
           rows.forEach((row) => {
             if (!row || !row.id) return;
             const remoteId = String(row.id);
-            const rowRemoteTime = row.updated_at ? Date.parse(row.updated_at) : 0;
             const isTombstone = Boolean(row.data && typeof row.data === "object" && row.data.__deleted);
-            const tombstoneTime = row.data?.deletedAt ? Date.parse(row.data.deletedAt) : rowRemoteTime;
-            if (isTombstone && tombstoneTime > 0) {
-              const localDeletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
-              if (tombstoneTime >= localDeletedTime) {
-                deletedMap[remoteId] = row.data.deletedAt || row.updated_at || new Date().toISOString();
+            if (isTombstone) {
+              const tombstoneIso = row.data.deletedAt || row.updated_at || new Date().toISOString();
+              const prevDeletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
+              if (Date.parse(tombstoneIso) >= prevDeletedTime) {
+                deletedMap[remoteId] = tombstoneIso;
               }
+              findLocalTripKeysForRemoteId(remoteId).forEach((k) => {
+                delete tripsLibrary[k];
+              });
             }
           });
           saveDeletedTripsMap(deletedMap);
 
-          // Retire les voyages explicitement marqués comme supprimés
+          // 2. Retire les voyages explicitement marqués comme supprimés localement
           Object.keys(tripsLibrary).forEach((localKey) => {
             const localTrip = tripsLibrary[localKey];
-            const syncId = String(localTrip?.supabaseTripId || "").trim();
+            const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
             if (syncId && deletedMap[syncId]) {
               delete tripsLibrary[localKey];
               deleteTripFromSupabase(syncId).catch(() => {});
             }
           });
 
+          // 3. Synchronise les voyages actifs distants
           rows.forEach((row) => {
             if (!row || !row.id) return;
             const remoteId = String(row.id);
@@ -1105,9 +1170,9 @@
             const deletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
 
             if (isTombstone || (deletedTime > 0 && (!rowRemoteTime || deletedTime >= rowRemoteTime))) {
-              if (!isTombstone && rowRemoteTime > 0) {
-                deleteTripFromSupabase(remoteId).catch(() => {});
-              }
+              findLocalTripKeysForRemoteId(remoteId).forEach((k) => {
+                delete tripsLibrary[k];
+              });
               return;
             }
             if (rowRemoteTime > deletedTime && deletedMap[remoteId]) {
@@ -1115,9 +1180,7 @@
             }
 
             const remoteData = row.data && typeof row.data === "object" ? JSON.parse(JSON.stringify(row.data)) : {};
-            let existingKey = Object.keys(tripsLibrary).find(
-              (k) => tripsLibrary[k]?.supabaseTripId === remoteId || k === remoteId || k === `trip-${remoteId}`
-            );
+            let existingKey = findLocalTripKeysForRemoteId(remoteId)[0] || null;
             const localObj = existingKey ? tripsLibrary[existingKey] : null;
             const localTime = localObj?.localUpdatedAt ? Date.parse(localObj.localUpdatedAt) : 0;
 
@@ -1132,6 +1195,7 @@
               remoteData.title = remoteData.title || remoteId;
               remoteData.steps = Array.isArray(remoteData.steps) ? remoteData.steps : [];
               remoteData.startDate = normalizeToIsoDate(remoteData.startDate) || new Date().toISOString().slice(0, 10);
+              ensureTripCreatedAt(remoteData, localObj?.createdAt || row.updated_at);
               remoteData.localUpdatedAt = row.updated_at || new Date().toISOString();
               tripsLibrary[existingKey] = remoteData;
               if (existingKey === activeTripKey) {
@@ -1769,7 +1833,7 @@
         const remoteById = new Map(remoteRows.map((r) => [String(r.id), r]));
         const deletedMap = loadDeletedTripsMap();
 
-        // Intègre les suppressions enregistrées sur d'autres appareils via Supabase
+        // 1. Intègre toutes les suppressions distantes (__deleted: true) et purge les clés locales associées
         for (const [remoteId, remoteRow] of remoteById.entries()) {
           const isTombstone = Boolean(remoteRow?.data && typeof remoteRow.data === "object" && remoteRow.data.__deleted);
           if (isTombstone) {
@@ -1778,6 +1842,9 @@
             if (Date.parse(tombstoneIso) >= prevDeletedTime) {
               deletedMap[remoteId] = tombstoneIso;
             }
+            for (const k of findLocalTripKeysForRemoteId(remoteId)) {
+              delete tripsLibrary[k];
+            }
           }
         }
         saveDeletedTripsMap(deletedMap);
@@ -1785,10 +1852,10 @@
         let pushedCount = 0;
         let pulledCount = 0;
 
-        // Retire les voyages explicitement supprimés
+        // 2. Retire les voyages explicitement supprimés localement et propage sur Supabase
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
-          const syncId = getEffectiveSupabaseTripId(localTrip);
+          const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
           if (syncId && deletedMap[syncId]) {
             delete tripsLibrary[key];
             if (remoteById.has(syncId)) {
@@ -1800,11 +1867,11 @@
           }
         }
 
-        // Déduplique les clés locales pointant vers le même identifiant Supabase
+        // 3. Déduplique les clés locales pointant vers le même identifiant Supabase
         const seenSyncIds = new Map();
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
-          const syncId = getEffectiveSupabaseTripId(localTrip);
+          const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
           if (!syncId) continue;
           if (seenSyncIds.has(syncId)) {
             const prevKey = seenSyncIds.get(syncId);
@@ -1844,12 +1911,22 @@
           tripState = tripsLibrary[activeTripKey];
         }
 
-        // Synchronise chaque voyage local restant vers Supabase (ou récupère la version distante plus récente)
+        // 4. Synchronise chaque voyage local restant vers Supabase (ou récupère la version distante plus récente)
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
-          const syncId = getEffectiveSupabaseTripId(localTrip);
+          const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
+          if (!syncId || deletedMap[syncId]) {
+            delete tripsLibrary[key];
+            continue;
+          }
           localTrip.supabaseTripId = syncId;
           const remoteRow = remoteById.get(syncId);
+          const isRemoteTombstone = Boolean(remoteRow?.data && typeof remoteRow.data === "object" && remoteRow.data.__deleted);
+          if (isRemoteTombstone) {
+            delete tripsLibrary[key];
+            continue;
+          }
+
           const localTime = localTrip.localUpdatedAt ? Date.parse(localTrip.localUpdatedAt) : 0;
           const remoteTime = remoteRow?.updated_at ? Date.parse(remoteRow.updated_at) : 0;
 
@@ -1858,6 +1935,7 @@
             loaded.id = key;
             loaded.supabaseTripId = syncId;
             loaded.syncedWithSupabase = true;
+            ensureTripCreatedAt(loaded, localTrip?.createdAt || remoteRow.updated_at);
             loaded.localUpdatedAt = remoteRow.updated_at;
             tripsLibrary[key] = loaded;
             if (key === activeTripKey) {
@@ -1870,15 +1948,15 @@
           }
         }
 
-        // Importe localement les nouveaux voyages créés sur un autre appareil (sauf s'ils ont été supprimés)
+        // 5. Importe localement les nouveaux voyages créés sur un autre appareil (sauf s'ils ont été supprimés)
         for (const [remoteId, remoteRow] of remoteById.entries()) {
           if (!remoteRow?.data) continue;
           const isTombstone = Boolean(typeof remoteRow.data === "object" && remoteRow.data.__deleted);
           const remoteTime = remoteRow.updated_at ? Date.parse(remoteRow.updated_at) : 0;
           const deletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
           if (isTombstone || (deletedTime > 0 && (!remoteTime || deletedTime >= remoteTime))) {
-            if (!isTombstone) {
-              await deleteTripFromSupabase(remoteId);
+            for (const k of findLocalTripKeysForRemoteId(remoteId)) {
+              delete tripsLibrary[k];
             }
             continue;
           }
@@ -1886,17 +1964,7 @@
             unmarkTripAsDeleted(remoteId);
           }
 
-          const alreadyLocalKey = Object.keys(tripsLibrary).find((k) => {
-            const t = tripsLibrary[k];
-            return (
-              k === remoteId ||
-              k === `trip-${remoteId}` ||
-              t?.id === remoteId ||
-              t?.id === `trip-${remoteId}` ||
-              t?.supabaseTripId === remoteId ||
-              getEffectiveSupabaseTripId(t) === remoteId
-            );
-          });
+          const alreadyLocalKey = findLocalTripKeysForRemoteId(remoteId)[0];
           if (alreadyLocalKey) {
             tripsLibrary[alreadyLocalKey].supabaseTripId = remoteId;
             tripsLibrary[alreadyLocalKey].syncedWithSupabase = true;
@@ -1911,9 +1979,30 @@
           loaded.title = loaded.title || remoteId;
           loaded.steps = Array.isArray(loaded.steps) ? loaded.steps : [];
           loaded.startDate = normalizeToIsoDate(loaded.startDate) || new Date().toISOString().slice(0, 10);
+          ensureTripCreatedAt(loaded, row.updated_at);
           loaded.localUpdatedAt = remoteRow.updated_at || new Date().toISOString();
           tripsLibrary[newKey] = loaded;
           pulledCount++;
+        }
+
+        if (!Object.keys(tripsLibrary).length) {
+          const freshKey = `trip-${Date.now()}`;
+          tripsLibrary[freshKey] = {
+            id: freshKey,
+            supabaseTripId: `mon-voyage-${Date.now().toString(36).slice(-4)}`,
+            syncedWithSupabase: false,
+            title: "Mon voyage",
+            startDate: new Date().toISOString().slice(0, 10),
+            myMapsUrl: "",
+            preferredMapView: "street",
+            localUpdatedAt: new Date().toISOString(),
+            steps: []
+          };
+        }
+
+        if (!tripsLibrary[activeTripKey]) {
+          activeTripKey = Object.keys(tripsLibrary)[0];
+          tripState = tripsLibrary[activeTripKey];
         }
 
         persistTripsLibrary();
@@ -1968,12 +2057,14 @@
           const source = tripsLibrary[sourceKey];
           if (!source) return;
           const copyKey = `trip-${Date.now()}`;
+          const nowIso = new Date().toISOString();
           const copyTrip = JSON.parse(JSON.stringify(source));
           copyTrip.id = copyKey;
           copyTrip.title = `${source.title} (copie)`;
           copyTrip.supabaseTripId = `${source.supabaseTripId || "voyage"}-copie-${Date.now().toString(36).slice(-3)}`;
           copyTrip.syncedWithSupabase = false;
-          copyTrip.localUpdatedAt = new Date().toISOString();
+          copyTrip.createdAt = nowIso;
+          copyTrip.localUpdatedAt = nowIso;
           tripsLibrary[copyKey] = copyTrip;
           persistTripsLibrary();
           renderTripsHomeGrid();
@@ -2316,6 +2407,7 @@
               importedTrip.title = importedTitle;
               importedTrip.supabaseTripId = cleanSyncId;
               importedTrip.syncedWithSupabase = false;
+              ensureTripCreatedAt(importedTrip);
               importedTrip.localUpdatedAt = new Date().toISOString();
 
               activeTripKey = targetKey;
