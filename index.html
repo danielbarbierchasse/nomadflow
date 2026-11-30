@@ -1681,7 +1681,36 @@
         let pushedCount = 0;
         let pulledCount = 0;
 
-        // 2. Synchronise chaque voyage local vers Supabase (ou récupère la version distante plus récente)
+        // 2. Retire d'abord les voyages déjà synchronisés qui ont été supprimés sur un autre appareil
+        for (const key of Object.keys(tripsLibrary)) {
+          const localTrip = tripsLibrary[key];
+          const syncId = getEffectiveSupabaseTripId(localTrip);
+          if (localTrip?.syncedWithSupabase && syncId && !remoteById.has(syncId)) {
+            delete tripsLibrary[key];
+          }
+        }
+
+        if (!Object.keys(tripsLibrary).length) {
+          const freshKey = `trip-${Date.now()}`;
+          tripsLibrary[freshKey] = {
+            id: freshKey,
+            supabaseTripId: `mon-voyage-${Date.now().toString(36).slice(-4)}`,
+            syncedWithSupabase: false,
+            title: "Mon voyage",
+            startDate: new Date().toISOString().slice(0, 10),
+            myMapsUrl: "",
+            preferredMapView: "street",
+            localUpdatedAt: new Date().toISOString(),
+            steps: []
+          };
+        }
+
+        if (!tripsLibrary[activeTripKey]) {
+          activeTripKey = Object.keys(tripsLibrary)[0];
+          tripState = tripsLibrary[activeTripKey];
+        }
+
+        // 3. Synchronise chaque voyage local restant vers Supabase (ou récupère la version distante plus récente)
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
           const syncId = getEffectiveSupabaseTripId(localTrip);
@@ -1708,7 +1737,7 @@
           remoteById.delete(syncId);
         }
 
-        // 3. Importe localement les nouveaux voyages créés sur un autre appareil
+        // 4. Importe localement les nouveaux voyages créés sur un autre appareil
         for (const [remoteId, remoteRow] of remoteById.entries()) {
           if (!remoteRow?.data) continue;
           const newKey = `trip-${remoteId}`;
