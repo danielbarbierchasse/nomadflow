@@ -767,6 +767,10 @@
         const homeEl = document.getElementById("tripsHomeView");
         const activeEl = document.getElementById("activeTripView");
         if (isHomeView) {
+          if (tripState && activeTripKey) {
+            tripsLibrary[activeTripKey] = tripState;
+            persistTripsLibrary();
+          }
           homeEl?.classList.remove("hidden");
           activeEl?.classList.add("hidden");
           renderTripsHomeGrid();
@@ -2255,10 +2259,8 @@
               importedTrip.syncedWithSupabase = false;
               importedTrip.localUpdatedAt = new Date().toISOString();
 
-              tripsLibrary[targetKey] = importedTrip;
               activeTripKey = targetKey;
-              tripState = importedTrip;
-              persistTripsLibrary();
+              saveTripState(importedTrip, false);
               if (sbConfig.url && sbConfig.anonKey) {
                 sbConfig.tripId = cleanSyncId;
                 saveSupabaseConfig(sbConfig);
