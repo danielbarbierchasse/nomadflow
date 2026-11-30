@@ -1041,21 +1041,15 @@
         try {
           setTripsHomeNotice("Actualisation des voyages depuis Supabase...");
           const rows = await fetchRemoteTripsList();
-          const remoteIdsSet = new Set(rows.map((r) => String(r?.id || "")).filter(Boolean));
           const deletedMap = loadDeletedTripsMap();
 
-          // Retire les voyages marqués comme supprimés localement (ou absents de Supabase après synchro)
+          // Retire uniquement les voyages explicitement marqués comme supprimés sur cet appareil
           Object.keys(tripsLibrary).forEach((localKey) => {
             const localTrip = tripsLibrary[localKey];
             const syncId = String(localTrip?.supabaseTripId || "").trim();
-            if (!syncId) return;
-            if (deletedMap[syncId]) {
+            if (syncId && deletedMap[syncId]) {
               delete tripsLibrary[localKey];
-              if (remoteIdsSet.has(syncId)) {
-                deleteTripFromSupabase(syncId).catch(() => {});
-              }
-            } else if (localTrip?.syncedWithSupabase && !remoteIdsSet.has(syncId)) {
-              delete tripsLibrary[localKey];
+              deleteTripFromSupabase(syncId).catch(() => {});
             }
           });
 
@@ -1065,7 +1059,6 @@
             const rowRemoteTime = row.updated_at ? Date.parse(row.updated_at) : 0;
             const deletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
 
-            // Si ce voyage a été supprimé plus récemment que sa version sur Supabase, on ne le réimporte pas
             if (deletedTime > 0 && (!rowRemoteTime || deletedTime >= rowRemoteTime)) {
               if (rowRemoteTime > 0) {
                 deleteTripFromSupabase(remoteId).catch(() => {});
@@ -1078,7 +1071,7 @@
 
             const remoteData = row.data && typeof row.data === "object" ? JSON.parse(JSON.stringify(row.data)) : {};
             let existingKey = Object.keys(tripsLibrary).find(
-              (k) => tripsLibrary[k]?.supabaseTripId === remoteId || k === remoteId
+              (k) => tripsLibrary[k]?.supabaseTripId === remoteId || k === remoteId || k === `trip-${remoteId}`
             );
             const localObj = existingKey ? tripsLibrary[existingKey] : null;
             const localTime = localObj?.localUpdatedAt ? Date.parse(localObj.localUpdatedAt) : 0;
@@ -1087,7 +1080,7 @@
               existingKey = `trip-${remoteId}`;
             }
 
-            if (!localObj || rowRemoteTime >= localTime) {
+            if (!localObj || rowRemoteTime > localTime) {
               remoteData.id = existingKey;
               remoteData.supabaseTripId = remoteId;
               remoteData.syncedWithSupabase = true;
@@ -1099,8 +1092,6 @@
               if (existingKey === activeTripKey) {
                 tripState = remoteData;
               }
-            } else if (localObj) {
-              localObj.syncedWithSupabase = true;
             }
           });
 
@@ -1729,7 +1720,6 @@
           throw new Error("Configure d'abord ☁️ Supabase.");
         }
 
-        // 1. Récupère tous les voyages distants pour comparer les dates de modification
         const remoteRows = await fetchRemoteTripsList();
         const remoteById = new Map(remoteRows.map((r) => [String(r.id), r]));
         const deletedMap = loadDeletedTripsMap();
@@ -1737,19 +1727,16 @@
         let pushedCount = 0;
         let pulledCount = 0;
 
-        // 2. Retire d'abord les voyages supprimés localement (et efface-les sur Supabase) ou supprimés sur un autre appareil
+        // Retire uniquement les voyages explicitement supprimés sur cet appareil
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
           const syncId = getEffectiveSupabaseTripId(localTrip);
-          if (!syncId) continue;
-          if (deletedMap[syncId]) {
+          if (syncId && deletedMap[syncId]) {
             delete tripsLibrary[key];
             if (remoteById.has(syncId)) {
               await deleteTripFromSupabase(syncId);
               remoteById.delete(syncId);
             }
-          } else if (localTrip?.syncedWithSupabase && !remoteById.has(syncId)) {
-            delete tripsLibrary[key];
           }
         }
 
@@ -1797,7 +1784,7 @@
           tripState = tripsLibrary[activeTripKey];
         }
 
-        // 3. Synchronise chaque voyage local restant vers Supabase (ou récupère la version distante plus récente)
+        // Synchronise chaque voyage local restant vers Supabase (ou récupère la version distante plus récente)
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
           const syncId = getEffectiveSupabaseTripId(localTrip);
@@ -1823,7 +1810,7 @@
           }
         }
 
-        // 4. Importe localement les nouveaux voyages créés sur un autre appareil (sauf s'ils ont été supprimés plus récemment)
+        // Importe localement les nouveaux voyages créés sur un autre appareil (sauf s'ils ont été supprimés plus récemment)
         for (const [remoteId, remoteRow] of remoteById.entries()) {
           if (!remoteRow?.data) continue;
           const remoteTime = remoteRow.updated_at ? Date.parse(remoteRow.updated_at) : 0;
@@ -1836,7 +1823,6 @@
             unmarkTripAsDeleted(remoteId);
           }
 
-          // Vérifie si ce voyage distant correspond déjà à une clé locale existante
           const alreadyLocalKey = Object.keys(tripsLibrary).find((k) => {
             const t = tripsLibrary[k];
             return (
@@ -2200,19 +2186,31 @@
               const cleanSyncId = String(parsed.supabaseTripId || slugifyTripId(importedTitle)).trim();
               unmarkTripAsDeleted(cleanSyncId);
 
-              const targetKey = activeTripKey || `trip-${Date.now()}`;
+              const existingKey = Object.keys(tripsLibrary).find(
+                (k) =>
+                  tripsLibrary[k]?.supabaseTripId === cleanSyncId ||
+                  slugifyTripId(tripsLibrary[k]?.title) === slugifyTripId(importedTitle)
+              );
+              const targetKey = existingKey || `trip-${Date.now()}`;
               parsed.id = targetKey;
               parsed.title = importedTitle;
               parsed.supabaseTripId = cleanSyncId;
               parsed.syncedWithSupabase = false;
               parsed.localUpdatedAt = new Date().toISOString();
 
-              saveTripState(parsed, false);
+              tripsLibrary[targetKey] = parsed;
+              activeTripKey = targetKey;
+              tripState = parsed;
+              persistTripsLibrary();
               if (sbConfig.url && sbConfig.anonKey) {
                 sbConfig.tripId = cleanSyncId;
                 saveSupabaseConfig(sbConfig);
               }
-              renderApp();
+              if (isHomeView) {
+                renderTripsHomeGrid();
+              } else {
+                renderApp();
+              }
               setStatus(`Voyage "${importedTitle}" importé depuis ${file.name}. Clique sur 🔄 Sync pour l'envoyer sur Supabase.`);
             }
           } catch (_err) {
