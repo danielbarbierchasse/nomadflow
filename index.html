@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="fr">
   <head>
@@ -2161,13 +2162,42 @@
       });
 
       document.getElementById("exportJsonBtn").addEventListener("click", () => {
-        const blob = new Blob([JSON.stringify(tripState, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${slugifyTripId(tripState.title)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
+        try {
+          if (isHomeView && tripsLibrary[activeTripKey]) {
+            tripState = tripsLibrary[activeTripKey];
+          }
+          const payload = JSON.stringify(tripState || {}, null, 2);
+          const fileName = `${slugifyTripId(tripState?.title || "voyage")}.json`;
+          let downloadUrl = "";
+          let shouldRevoke = false;
+
+          if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+            const blob = new Blob([payload], { type: "application/json;charset=utf-8" });
+            downloadUrl = URL.createObjectURL(blob);
+            shouldRevoke = true;
+          } else {
+            downloadUrl = `data:application/json;charset=utf-8,${encodeURIComponent(payload)}`;
+          }
+
+          const a = document.createElement("a");
+          a.href = downloadUrl;
+          a.download = fileName;
+          a.style.display = "none";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          if (shouldRevoke) {
+            setTimeout(() => {
+              try {
+                URL.revokeObjectURL(downloadUrl);
+              } catch (_revErr) {}
+            }, 1000);
+          }
+          setStatus(`Export JSON lancé : ${fileName}`);
+        } catch (err) {
+          setStatus(`Erreur export JSON : ${err?.message || err}`);
+        }
       });
 
       document.getElementById("importJsonBtn").addEventListener("click", () => {
