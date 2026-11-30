@@ -10,7 +10,6 @@
     <meta name="apple-mobile-web-app-title" content="NomadFlow" />
     <meta name="application-name" content="NomadFlow" />
     <link rel="manifest" href="./manifest.json" />
-    <!-- Icône personnalisée rond noir + N blanc (sans badge navigateur en PWA) -->
     <link
       rel="icon"
       type="image/svg+xml"
@@ -202,7 +201,7 @@
           <button id="toggleAddFormBtn" class="btn-ui btn-primary" type="button">
             <span>+ Étape</span>
           </button>
-          <button id="syncNowBtn" class="btn-ui" type="button" title="Synchronisation bidirectionnelle Supabase">
+          <button id="syncNowBtn" class="btn-ui" type="button" title="Synchroniser tous mes voyages avec Supabase">
             <span>🔄 Sync</span>
           </button>
           <button id="openSupabaseModalBtn" class="btn-ui" type="button">
@@ -528,8 +527,6 @@
         return mode === "Camping-car / Fourgon";
       }
 
-      // Utilise directement ./manifest.json et ./sw.js hébergés sur GitHub Pages
-      // afin que Chrome Android installe une WebAPK complète sans badge Chrome.
       function injectDynamicWebManifest() {
         try {
           let link = document.querySelector('link[rel="manifest"]');
@@ -706,9 +703,9 @@
         } catch (_err) {}
       }
 
-      function getEffectiveSupabaseTripId() {
+      function getEffectiveSupabaseTripId(targetTrip = tripState) {
         return (
-          String(tripState?.supabaseTripId || sbConfig?.tripId || slugifyTripId(tripState?.title)).trim() ||
+          String(targetTrip?.supabaseTripId || sbConfig?.tripId || slugifyTripId(targetTrip?.title)).trim() ||
           "voyage-principal"
         );
       }
@@ -925,6 +922,7 @@
           myMapsUrl: "",
           preferredMapView: "street",
           localUpdatedAt: new Date().toISOString(),
+          syncedWithSupabase: false,
           steps: [
             {
               id: `step-${Date.now()}-1`,
@@ -944,11 +942,11 @@
           ]
         };
         tripsLibrary[newKey] = newTrip;
-        await switchToTrip(newKey);
+        switchToTrip(newKey);
 
         if (navigator.onLine && sbConfig.url && sbConfig.anonKey) {
           try {
-            await pushToSupabase();
+            await pushSingleTripToSupabase(newKey);
             setStatus(`Nouveau voyage créé et synchronisé sur Supabase (${uniqueSyncId}).`);
           } catch (_err) {
             setStatus(`Nouveau voyage créé localement (ID Sync : ${uniqueSyncId}).`);
@@ -1009,10 +1007,17 @@
         try {
           setTripsHomeNotice("Actualisation des voyages depuis Supabase...");
           const rows = await fetchRemoteTripsList();
-          if (!Array.isArray(rows) || !rows.length) {
-            setTripsHomeNotice("");
-            return;
-          }
+          const remoteIdsSet = new Set(rows.map((r) => String(r?.id || "")).filter(Boolean));
+
+          // Retire les voyages déjà synchronisés auparavant mais supprimés sur un autre appareil
+          Object.keys(tripsLibrary).forEach((localKey) => {
+            const localTrip = tripsLibrary[localKey];
+            const syncId = String(localTrip?.supabaseTripId || "").trim();
+            if (localTrip?.syncedWithSupabase && syncId && !remoteIdsSet.has(syncId)) {
+              delete tripsLibrary[localKey];
+            }
+          });
+
           rows.forEach((row) => {
             if (!row || !row.id) return;
             const remoteId = String(row.id);
@@ -1031,6 +1036,7 @@
             if (!localObj || remoteTime >= localTime) {
               remoteData.id = existingKey;
               remoteData.supabaseTripId = remoteId;
+              remoteData.syncedWithSupabase = true;
               remoteData.title = remoteData.title || remoteId;
               remoteData.steps = Array.isArray(remoteData.steps) ? remoteData.steps : [];
               remoteData.startDate = normalizeToIsoDate(remoteData.startDate) || new Date().toISOString().slice(0, 10);
@@ -1039,8 +1045,31 @@
               if (existingKey === activeTripKey) {
                 tripState = remoteData;
               }
+            } else if (localObj) {
+              localObj.syncedWithSupabase = true;
             }
           });
+
+          if (!Object.keys(tripsLibrary).length) {
+            const freshKey = `trip-${Date.now()}`;
+            tripsLibrary[freshKey] = {
+              id: freshKey,
+              supabaseTripId: `mon-voyage-${Date.now().toString(36).slice(-4)}`,
+              syncedWithSupabase: false,
+              title: "Mon voyage",
+              startDate: new Date().toISOString().slice(0, 10),
+              myMapsUrl: "",
+              preferredMapView: "street",
+              localUpdatedAt: new Date().toISOString(),
+              steps: []
+            };
+          }
+
+          if (!tripsLibrary[activeTripKey]) {
+            activeTripKey = Object.keys(tripsLibrary)[0];
+            tripState = tripsLibrary[activeTripKey];
+          }
+
           persistTripsLibrary();
           setTripsHomeNotice("");
         } catch (_err) {
@@ -1565,8 +1594,8 @@
         }
       }
 
-      async function fetchFromSupabase(includeMeta = false) {
-        const effectiveTripId = getEffectiveSupabaseTripId();
+      async function fetchFromSupabase(includeMeta = false, targetTripId = null) {
+        const effectiveTripId = targetTripId || getEffectiveSupabaseTripId();
         if (!navigator.onLine) {
           throw new Error("Vous êtes hors ligne : les modifications locales sont enregistrées et seront synchronisées dès le retour du réseau.");
         }
@@ -1591,18 +1620,24 @@
         return includeMeta ? { data: rows[0].data, updatedAt: rows[0].updated_at || null } : rows[0].data;
       }
 
-      async function pushToSupabase() {
-        const effectiveTripId = getEffectiveSupabaseTripId();
+      async function pushSingleTripToSupabase(tripKey) {
+        const target = tripsLibrary[tripKey];
+        if (!target) return;
+        const effectiveTripId = getEffectiveSupabaseTripId(target);
         if (!navigator.onLine) {
           throw new Error("Vous êtes hors ligne : sauvegarde locale conservée sur cet appareil.");
         }
         if (!sbConfig.url || !sbConfig.anonKey || !effectiveTripId) {
-          throw new Error("Renseignez d'abord l'URL Supabase, la clé publique et le Code / ID de ce voyage.");
+          throw new Error("Renseignez d'abord l'URL Supabase et la clé publique.");
         }
-        const nowIso = new Date().toISOString();
-        tripState.localUpdatedAt = nowIso;
-        tripState.supabaseTripId = effectiveTripId;
-        saveTripState(tripState, false);
+        const nowIso = target.localUpdatedAt || new Date().toISOString();
+        target.localUpdatedAt = nowIso;
+        target.supabaseTripId = effectiveTripId;
+        target.syncedWithSupabase = true;
+        persistTripsLibrary();
+        if (tripKey === activeTripKey) {
+          saveTripState(target, false);
+        }
 
         const endpoint = `${sbConfig.url}/rest/v1/${encodeURIComponent(sbConfig.table)}?on_conflict=id`;
         const response = await fetch(endpoint, {
@@ -1616,7 +1651,7 @@
           body: JSON.stringify([
             {
               id: effectiveTripId,
-              data: tripState,
+              data: target,
               updated_at: nowIso
             }
           ])
@@ -1627,35 +1662,75 @@
         }
       }
 
+      async function pushToSupabase() {
+        await pushSingleTripToSupabase(activeTripKey);
+      }
+
       async function smartSyncWithSupabase() {
         if (!navigator.onLine) {
           throw new Error("Hors ligne : vos modifications locales sont sûres, réessayez Sync avec du réseau.");
         }
-        const localTime = tripState?.localUpdatedAt ? Date.parse(tripState.localUpdatedAt) : 0;
-        let remoteRecord = null;
-        try {
-          remoteRecord = await fetchFromSupabase(true);
-        } catch (err) {
-          if (String(err.message || "").includes("Aucun voyage trouvé")) {
-            await pushToSupabase();
-            return "pushed";
+        if (!sbConfig.url || !sbConfig.anonKey) {
+          throw new Error("Configure d'abord ☁️ Supabase.");
+        }
+
+        // 1. Récupère tous les voyages distants pour comparer les dates de modification
+        const remoteRows = await fetchRemoteTripsList();
+        const remoteById = new Map(remoteRows.map((r) => [String(r.id), r]));
+
+        let pushedCount = 0;
+        let pulledCount = 0;
+
+        // 2. Synchronise chaque voyage local vers Supabase (ou récupère la version distante plus récente)
+        for (const key of Object.keys(tripsLibrary)) {
+          const localTrip = tripsLibrary[key];
+          const syncId = getEffectiveSupabaseTripId(localTrip);
+          localTrip.supabaseTripId = syncId;
+          const remoteRow = remoteById.get(syncId);
+          const localTime = localTrip.localUpdatedAt ? Date.parse(localTrip.localUpdatedAt) : 0;
+          const remoteTime = remoteRow?.updated_at ? Date.parse(remoteRow.updated_at) : 0;
+
+          if (remoteRow && remoteRow.data && remoteTime > localTime) {
+            const loaded = JSON.parse(JSON.stringify(remoteRow.data));
+            loaded.id = key;
+            loaded.supabaseTripId = syncId;
+            loaded.syncedWithSupabase = true;
+            loaded.localUpdatedAt = remoteRow.updated_at;
+            tripsLibrary[key] = loaded;
+            if (key === activeTripKey) {
+              tripState = loaded;
+            }
+            pulledCount++;
+          } else {
+            await pushSingleTripToSupabase(key);
+            pushedCount++;
           }
-          throw err;
+          remoteById.delete(syncId);
         }
 
-        const remoteTime = remoteRecord?.updatedAt ? Date.parse(remoteRecord.updatedAt) : 0;
-        if (remoteRecord?.data && remoteTime > localTime) {
-          const loaded = remoteRecord.data;
-          loaded.id = activeTripKey;
-          loaded.supabaseTripId = getEffectiveSupabaseTripId();
-          loaded.localUpdatedAt = remoteRecord.updatedAt;
-          saveTripState(loaded, false);
+        // 3. Importe localement les nouveaux voyages créés sur un autre appareil
+        for (const [remoteId, remoteRow] of remoteById.entries()) {
+          if (!remoteRow?.data) continue;
+          const newKey = `trip-${remoteId}`;
+          const loaded = JSON.parse(JSON.stringify(remoteRow.data));
+          loaded.id = newKey;
+          loaded.supabaseTripId = remoteId;
+          loaded.syncedWithSupabase = true;
+          loaded.title = loaded.title || remoteId;
+          loaded.steps = Array.isArray(loaded.steps) ? loaded.steps : [];
+          loaded.startDate = normalizeToIsoDate(loaded.startDate) || new Date().toISOString().slice(0, 10);
+          loaded.localUpdatedAt = remoteRow.updated_at || new Date().toISOString();
+          tripsLibrary[newKey] = loaded;
+          pulledCount++;
+        }
+
+        persistTripsLibrary();
+        if (isHomeView) {
+          renderTripsHomeGrid();
+        } else {
           renderApp();
-          return "pulled";
         }
-
-        await pushToSupabase();
-        return "pushed";
+        return { pushedCount, pulledCount };
       }
 
       function initTheme() {
@@ -1705,6 +1780,7 @@
           copyTrip.id = copyKey;
           copyTrip.title = `${source.title} (copie)`;
           copyTrip.supabaseTripId = `${source.supabaseTripId || "voyage"}-copie-${Date.now().toString(36).slice(-3)}`;
+          copyTrip.syncedWithSupabase = false;
           copyTrip.localUpdatedAt = new Date().toISOString();
           tripsLibrary[copyKey] = copyTrip;
           persistTripsLibrary();
@@ -1726,6 +1802,7 @@
             tripsLibrary[freshKey] = {
               id: freshKey,
               supabaseTripId: freshSyncId,
+              syncedWithSupabase: false,
               title: "Mon voyage",
               startDate: new Date().toISOString().slice(0, 10),
               myMapsUrl: "",
@@ -1763,7 +1840,7 @@
 
         const card = e.target.closest("[data-open-trip]");
         if (card) {
-          await switchToTrip(card.getAttribute("data-open-trip"));
+          switchToTrip(card.getAttribute("data-open-trip"));
         }
       });
 
@@ -2026,6 +2103,7 @@
           const loadedTrip = remoteRecord.data;
           loadedTrip.id = activeTripKey;
           loadedTrip.supabaseTripId = getEffectiveSupabaseTripId();
+          loadedTrip.syncedWithSupabase = true;
           loadedTrip.localUpdatedAt = remoteRecord.updatedAt || new Date().toISOString();
           saveTripState(loadedTrip, false);
           renderApp();
@@ -2055,13 +2133,9 @@
 
       document.getElementById("syncNowBtn").addEventListener("click", async () => {
         try {
-          setStatus("Synchronisation Supabase en cours...");
-          const direction = await smartSyncWithSupabase();
-          if (direction === "pulled") {
-            setStatus("Dernières modifications récupérées depuis Supabase.");
-          } else {
-            setStatus("Modifications locales envoyées vers Supabase.");
-          }
+          setStatus("Synchronisation de tous vos voyages...");
+          const { pushedCount, pulledCount } = await smartSyncWithSupabase();
+          setStatus(`Sync terminée (${pushedCount} envoyé${pushedCount > 1 ? "s" : ""}, ${pulledCount} récupéré${pulledCount > 1 ? "s" : ""}).`);
         } catch (err) {
           setStatus(`Sync impossible : ${err.message}`);
         }
