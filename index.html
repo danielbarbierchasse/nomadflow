@@ -1979,7 +1979,7 @@
           loaded.title = loaded.title || remoteId;
           loaded.steps = Array.isArray(loaded.steps) ? loaded.steps : [];
           loaded.startDate = normalizeToIsoDate(loaded.startDate) || new Date().toISOString().slice(0, 10);
-          ensureTripCreatedAt(loaded, row.updated_at);
+          ensureTripCreatedAt(loaded, remoteRow.updated_at);
           loaded.localUpdatedAt = remoteRow.updated_at || new Date().toISOString();
           tripsLibrary[newKey] = loaded;
           pulledCount++;
