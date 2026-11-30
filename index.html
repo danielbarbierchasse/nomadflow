@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="fr">
   <head>
@@ -2204,33 +2203,61 @@
         document.getElementById("importJsonFile").click();
       });
 
+      function extractImportedTripObject(parsed, fallbackFileName) {
+        if (!parsed || typeof parsed !== "object") return null;
+        const candidate =
+          Array.isArray(parsed)
+            ? parsed[0]
+            : parsed.trip && typeof parsed.trip === "object"
+              ? parsed.trip
+              : parsed.data && typeof parsed.data === "object" && Array.isArray(parsed.data.steps)
+                ? parsed.data
+                : parsed;
+        if (!candidate || typeof candidate !== "object") return null;
+        if (!Array.isArray(candidate.steps)) return null;
+        const cleanTitle = String(
+          candidate.title || fallbackFileName.replace(/\.json$/i, "") || "Voyage importé"
+        ).trim();
+        return {
+          ...candidate,
+          title: cleanTitle,
+          steps: candidate.steps
+        };
+      }
+
       document.getElementById("importJsonFile").addEventListener("change", (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         const reader = new FileReader();
         reader.onload = () => {
           try {
-            const parsed = JSON.parse(String(reader.result));
-            if (parsed && Array.isArray(parsed.steps)) {
-              const importedTitle = String(parsed.title || file.name.replace(/\.json$/i, "") || "Voyage importé").trim();
-              const cleanSyncId = String(parsed.supabaseTripId || slugifyTripId(importedTitle)).trim();
+            const rawParsed = JSON.parse(String(reader.result));
+            const candidate =
+              rawParsed && Array.isArray(rawParsed.steps)
+                ? rawParsed
+                : rawParsed?.trip && Array.isArray(rawParsed.trip.steps)
+                  ? rawParsed.trip
+                  : rawParsed?.data && Array.isArray(rawParsed.data.steps)
+                    ? rawParsed.data
+                    : null;
+
+            if (candidate) {
+              const importedTrip = JSON.parse(JSON.stringify(candidate));
+              const baseName = file.name.replace(/\.json$/i, "").trim();
+              const importedTitle = String(importedTrip.title || baseName || "Voyage importé").trim();
+              const cleanSyncId = `${slugifyTripId(importedTitle)}-import-${Date.now().toString(36).slice(-3)}`;
               unmarkTripAsDeleted(cleanSyncId);
 
-              const existingKey = Object.keys(tripsLibrary).find(
-                (k) =>
-                  tripsLibrary[k]?.supabaseTripId === cleanSyncId ||
-                  slugifyTripId(tripsLibrary[k]?.title) === slugifyTripId(importedTitle)
-              );
-              const targetKey = existingKey || `trip-${Date.now()}`;
-              parsed.id = targetKey;
-              parsed.title = importedTitle;
-              parsed.supabaseTripId = cleanSyncId;
-              parsed.syncedWithSupabase = false;
-              parsed.localUpdatedAt = new Date().toISOString();
+              const targetKey = `trip-${Date.now()}`;
+              importedTrip.id = targetKey;
+              importedTrip.title = importedTitle;
+              importedTrip.supabaseTripId = cleanSyncId;
+              importedTrip.syncedWithSupabase = false;
+              importedTrip.localUpdatedAt = new Date().toISOString();
 
-              tripsLibrary[targetKey] = parsed;
+              tripsLibrary[targetKey] = importedTrip;
               activeTripKey = targetKey;
-              tripState = parsed;
+              tripState = importedTrip;
               persistTripsLibrary();
               if (sbConfig.url && sbConfig.anonKey) {
                 sbConfig.tripId = cleanSyncId;
@@ -2241,10 +2268,14 @@
               } else {
                 renderApp();
               }
-              setStatus(`Voyage "${importedTitle}" importé depuis ${file.name}. Clique sur 🔄 Sync pour l'envoyer sur Supabase.`);
+              setStatus(
+                `Importé : "${importedTitle}" (${importedTrip.steps.length} étape${importedTrip.steps.length > 1 ? "s" : ""}) depuis ${file.name}.`
+              );
+            } else {
+              setStatus(`Le fichier "${file.name}" ne contient pas de structure d'itinéraire valide.`);
             }
-          } catch (_err) {
-            setStatus("Fichier JSON invalide.");
+          } catch (err) {
+            setStatus(`Fichier JSON invalide : ${err?.message || err}`);
           }
           e.target.value = "";
         };
