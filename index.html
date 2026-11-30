@@ -1753,6 +1753,30 @@
           }
         }
 
+        // Déduplique les clés locales pointant vers le même identifiant Supabase
+        const seenSyncIds = new Map();
+        for (const key of Object.keys(tripsLibrary)) {
+          const localTrip = tripsLibrary[key];
+          const syncId = getEffectiveSupabaseTripId(localTrip);
+          if (!syncId) continue;
+          if (seenSyncIds.has(syncId)) {
+            const prevKey = seenSyncIds.get(syncId);
+            const prevTrip = tripsLibrary[prevKey];
+            const prevTime = prevTrip?.localUpdatedAt ? Date.parse(prevTrip.localUpdatedAt) : 0;
+            const currTime = localTrip?.localUpdatedAt ? Date.parse(localTrip.localUpdatedAt) : 0;
+            if (currTime > prevTime || key === activeTripKey) {
+              if (prevKey === activeTripKey) activeTripKey = key;
+              delete tripsLibrary[prevKey];
+              seenSyncIds.set(syncId, key);
+            } else {
+              if (key === activeTripKey) activeTripKey = prevKey;
+              delete tripsLibrary[key];
+            }
+          } else {
+            seenSyncIds.set(syncId, key);
+          }
+        }
+
         if (!Object.keys(tripsLibrary).length) {
           const freshKey = `trip-${Date.now()}`;
           tripsLibrary[freshKey] = {
@@ -1811,6 +1835,25 @@
           if (remoteTime > deletedTime && deletedMap[remoteId]) {
             unmarkTripAsDeleted(remoteId);
           }
+
+          // Vérifie si ce voyage distant correspond déjà à une clé locale existante
+          const alreadyLocalKey = Object.keys(tripsLibrary).find((k) => {
+            const t = tripsLibrary[k];
+            return (
+              k === remoteId ||
+              k === `trip-${remoteId}` ||
+              t?.id === remoteId ||
+              t?.id === `trip-${remoteId}` ||
+              t?.supabaseTripId === remoteId ||
+              getEffectiveSupabaseTripId(t) === remoteId
+            );
+          });
+          if (alreadyLocalKey) {
+            tripsLibrary[alreadyLocalKey].supabaseTripId = remoteId;
+            tripsLibrary[alreadyLocalKey].syncedWithSupabase = true;
+            continue;
+          }
+
           const newKey = `trip-${remoteId}`;
           const loaded = JSON.parse(JSON.stringify(remoteRow.data));
           loaded.id = newKey;
@@ -2153,14 +2196,29 @@
           try {
             const parsed = JSON.parse(String(reader.result));
             if (parsed && Array.isArray(parsed.steps)) {
-              parsed.id = activeTripKey;
-              saveTripState(parsed, true);
+              const importedTitle = String(parsed.title || file.name.replace(/\.json$/i, "") || "Voyage importé").trim();
+              const cleanSyncId = String(parsed.supabaseTripId || slugifyTripId(importedTitle)).trim();
+              unmarkTripAsDeleted(cleanSyncId);
+
+              const targetKey = activeTripKey || `trip-${Date.now()}`;
+              parsed.id = targetKey;
+              parsed.title = importedTitle;
+              parsed.supabaseTripId = cleanSyncId;
+              parsed.syncedWithSupabase = false;
+              parsed.localUpdatedAt = new Date().toISOString();
+
+              saveTripState(parsed, false);
+              if (sbConfig.url && sbConfig.anonKey) {
+                sbConfig.tripId = cleanSyncId;
+                saveSupabaseConfig(sbConfig);
+              }
               renderApp();
-              setStatus("Fichier JSON importé avec succès.");
+              setStatus(`Voyage "${importedTitle}" importé depuis ${file.name}. Clique sur 🔄 Sync pour l'envoyer sur Supabase.`);
             }
           } catch (_err) {
             setStatus("Fichier JSON invalide.");
           }
+          e.target.value = "";
         };
         reader.readAsText(file);
       });
