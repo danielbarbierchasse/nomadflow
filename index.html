@@ -1031,8 +1031,32 @@
           }
         });
         if (!response.ok) {
-          const text = await response.text();
-          throw new Error(`Erreur suppression Supabase (${response.status}) : ${text || response.statusText}`);
+          // Si DELETE est bloqué côté Supabase (RLS), on écrase la ligne avec un marqueur de suppression horodaté
+          const deletedAt = loadDeletedTripsMap()[targetId] || new Date().toISOString();
+          const upsertEndpoint = `${sbConfig.url}/rest/v1/${encodeURIComponent(table)}?on_conflict=id`;
+          const fallbackRes = await fetch(upsertEndpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              apikey: sbConfig.anonKey,
+              Authorization: `Bearer ${sbConfig.anonKey}`,
+              Prefer: "resolution=merge-duplicates,return=minimal"
+            },
+            body: JSON.stringify([
+              {
+                id: targetId,
+                data: {
+                  __deleted: true,
+                  deletedAt
+                },
+                updated_at: deletedAt
+              }
+            ])
+          });
+          if (!fallbackRes.ok) {
+            const text = await response.text();
+            throw new Error(`Erreur suppression Supabase (${response.status}) : ${text || response.statusText}`);
+          }
         }
         return true;
       }
@@ -1047,7 +1071,23 @@
           const rows = await fetchRemoteTripsList();
           const deletedMap = loadDeletedTripsMap();
 
-          // Retire uniquement les voyages explicitement marqués comme supprimés sur cet appareil
+          // Synchronise les marqueurs de suppression enregistrés sur Supabase
+          rows.forEach((row) => {
+            if (!row || !row.id) return;
+            const remoteId = String(row.id);
+            const rowRemoteTime = row.updated_at ? Date.parse(row.updated_at) : 0;
+            const isTombstone = Boolean(row.data && typeof row.data === "object" && row.data.__deleted);
+            const tombstoneTime = row.data?.deletedAt ? Date.parse(row.data.deletedAt) : rowRemoteTime;
+            if (isTombstone && tombstoneTime > 0) {
+              const localDeletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
+              if (tombstoneTime >= localDeletedTime) {
+                deletedMap[remoteId] = row.data.deletedAt || row.updated_at || new Date().toISOString();
+              }
+            }
+          });
+          saveDeletedTripsMap(deletedMap);
+
+          // Retire les voyages explicitement marqués comme supprimés
           Object.keys(tripsLibrary).forEach((localKey) => {
             const localTrip = tripsLibrary[localKey];
             const syncId = String(localTrip?.supabaseTripId || "").trim();
@@ -1060,11 +1100,12 @@
           rows.forEach((row) => {
             if (!row || !row.id) return;
             const remoteId = String(row.id);
+            const isTombstone = Boolean(row.data && typeof row.data === "object" && row.data.__deleted);
             const rowRemoteTime = row.updated_at ? Date.parse(row.updated_at) : 0;
             const deletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
 
-            if (deletedTime > 0 && (!rowRemoteTime || deletedTime >= rowRemoteTime)) {
-              if (rowRemoteTime > 0) {
+            if (isTombstone || (deletedTime > 0 && (!rowRemoteTime || deletedTime >= rowRemoteTime))) {
+              if (!isTombstone && rowRemoteTime > 0) {
                 deleteTripFromSupabase(remoteId).catch(() => {});
               }
               return;
@@ -1728,18 +1769,33 @@
         const remoteById = new Map(remoteRows.map((r) => [String(r.id), r]));
         const deletedMap = loadDeletedTripsMap();
 
+        // Intègre les suppressions enregistrées sur d'autres appareils via Supabase
+        for (const [remoteId, remoteRow] of remoteById.entries()) {
+          const isTombstone = Boolean(remoteRow?.data && typeof remoteRow.data === "object" && remoteRow.data.__deleted);
+          if (isTombstone) {
+            const tombstoneIso = remoteRow.data.deletedAt || remoteRow.updated_at || new Date().toISOString();
+            const prevDeletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
+            if (Date.parse(tombstoneIso) >= prevDeletedTime) {
+              deletedMap[remoteId] = tombstoneIso;
+            }
+          }
+        }
+        saveDeletedTripsMap(deletedMap);
+
         let pushedCount = 0;
         let pulledCount = 0;
 
-        // Retire uniquement les voyages explicitement supprimés sur cet appareil
+        // Retire les voyages explicitement supprimés
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
           const syncId = getEffectiveSupabaseTripId(localTrip);
           if (syncId && deletedMap[syncId]) {
             delete tripsLibrary[key];
             if (remoteById.has(syncId)) {
-              await deleteTripFromSupabase(syncId);
-              remoteById.delete(syncId);
+              const rRow = remoteById.get(syncId);
+              if (!rRow?.data?.__deleted) {
+                await deleteTripFromSupabase(syncId);
+              }
             }
           }
         }
@@ -1814,13 +1870,16 @@
           }
         }
 
-        // Importe localement les nouveaux voyages créés sur un autre appareil (sauf s'ils ont été supprimés plus récemment)
+        // Importe localement les nouveaux voyages créés sur un autre appareil (sauf s'ils ont été supprimés)
         for (const [remoteId, remoteRow] of remoteById.entries()) {
           if (!remoteRow?.data) continue;
+          const isTombstone = Boolean(typeof remoteRow.data === "object" && remoteRow.data.__deleted);
           const remoteTime = remoteRow.updated_at ? Date.parse(remoteRow.updated_at) : 0;
           const deletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
-          if (deletedTime > 0 && (!remoteTime || deletedTime >= remoteTime)) {
-            await deleteTripFromSupabase(remoteId);
+          if (isTombstone || (deletedTime > 0 && (!remoteTime || deletedTime >= remoteTime))) {
+            if (!isTombstone) {
+              await deleteTripFromSupabase(remoteId);
+            }
             continue;
           }
           if (remoteTime > deletedTime && deletedMap[remoteId]) {
