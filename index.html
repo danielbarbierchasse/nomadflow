@@ -1133,31 +1133,42 @@
           const rows = await fetchRemoteTripsList();
           const deletedMap = loadDeletedTripsMap();
 
-          // 1. Traite d'abord toutes les suppressions distantes (__deleted: true)
+          // 1. Intègre les marqueurs de suppression distants (__deleted: true) uniquement si plus récents que le voyage local
           rows.forEach((row) => {
             if (!row || !row.id) return;
             const remoteId = String(row.id);
             const isTombstone = Boolean(row.data && typeof row.data === "object" && row.data.__deleted);
             if (isTombstone) {
               const tombstoneIso = row.data.deletedAt || row.updated_at || new Date().toISOString();
+              const tombstoneTime = Date.parse(tombstoneIso) || 0;
               const prevDeletedTime = deletedMap[remoteId] ? Date.parse(deletedMap[remoteId]) : 0;
-              if (Date.parse(tombstoneIso) >= prevDeletedTime) {
+              if (tombstoneTime >= prevDeletedTime) {
                 deletedMap[remoteId] = tombstoneIso;
               }
               findLocalTripKeysForRemoteId(remoteId).forEach((k) => {
-                delete tripsLibrary[k];
+                const localT = tripsLibrary[k];
+                const localTime = localT?.localUpdatedAt ? Date.parse(localT.localUpdatedAt) : 0;
+                if (!localTime || tombstoneTime >= localTime) {
+                  delete tripsLibrary[k];
+                }
               });
             }
           });
           saveDeletedTripsMap(deletedMap);
 
-          // 2. Retire les voyages explicitement marqués comme supprimés localement
+          // 2. Retire les voyages explicitement supprimés localement (si la suppression est plus récente que la sauvegarde locale)
           Object.keys(tripsLibrary).forEach((localKey) => {
             const localTrip = tripsLibrary[localKey];
             const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
             if (syncId && deletedMap[syncId]) {
-              delete tripsLibrary[localKey];
-              deleteTripFromSupabase(syncId).catch(() => {});
+              const delTime = Date.parse(deletedMap[syncId]) || 0;
+              const localTime = localTrip?.localUpdatedAt ? Date.parse(localTrip.localUpdatedAt) : 0;
+              if (!localTime || delTime >= localTime) {
+                delete tripsLibrary[localKey];
+                deleteTripFromSupabase(syncId).catch(() => {});
+              } else {
+                unmarkTripAsDeleted(syncId);
+              }
             }
           });
 
@@ -1171,7 +1182,11 @@
 
             if (isTombstone || (deletedTime > 0 && (!rowRemoteTime || deletedTime >= rowRemoteTime))) {
               findLocalTripKeysForRemoteId(remoteId).forEach((k) => {
-                delete tripsLibrary[k];
+                const localT = tripsLibrary[k];
+                const localTime = localT?.localUpdatedAt ? Date.parse(localT.localUpdatedAt) : 0;
+                if (!localTime || deletedTime >= localTime) {
+                  delete tripsLibrary[k];
+                }
               });
               return;
             }
@@ -1203,6 +1218,19 @@
               }
             }
           });
+
+          // 4. Envoie vers Supabase tout voyage local non encore synchronisé ou plus récent que le serveur
+          for (const key of Object.keys(tripsLibrary)) {
+            const localTrip = tripsLibrary[key];
+            const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
+            if (!syncId) continue;
+            const remoteRow = rows.find((r) => String(r.id) === syncId);
+            const remoteTime = remoteRow?.updated_at ? Date.parse(remoteRow.updated_at) : 0;
+            const localTime = localTrip?.localUpdatedAt ? Date.parse(localTrip.localUpdatedAt) : 0;
+            if (!remoteRow || localTime > remoteTime || !localTrip.syncedWithSupabase) {
+              await pushSingleTripToSupabase(key).catch(() => {});
+            }
+          }
 
           if (!Object.keys(tripsLibrary).length) {
             const freshKey = `trip-${Date.now()}`;
