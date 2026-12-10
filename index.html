@@ -515,7 +515,7 @@
       const DELETED_TRIPS_KEY = "nomadflow_deleted_trips_v1";
       const SB_CONFIG_KEY = "nomadflow_sb_config_v1";
       const THEME_KEY = "nomadflow_theme_v1";
-      const WEATHER_STORAGE_KEY = "nomadflow_weather_cache_v1";
+      const WEATHER_STORAGE_KEY = "nomadflow_weather_cache_v2";
 
       const TRANSPORT_MODES = [
         { value: "Avion / Vol", label: "✈️ Avion / Vol" },
@@ -627,7 +627,6 @@
         return `${d}/${m}/${y.slice(-2)}`;
       }
 
-      // Formate une date ISO ou un timestamp en "JJ/MM/AA à HH:MM" pour les vignettes
       function formatCreatedAtFr(rawDate) {
         const parsed = rawDate ? new Date(rawDate) : null;
         if (!parsed || Number.isNaN(parsed.getTime())) {
@@ -641,7 +640,6 @@
         return `${day}/${month}/${year} à ${hours}:${minutes}`;
       }
 
-      // Garantit qu'un voyage possède une date de création stable (createdAt)
       function ensureTripCreatedAt(trip, fallbackIso = null) {
         if (!trip || typeof trip !== "object") return;
         const candidate = trip.createdAt || fallbackIso || trip.localUpdatedAt;
@@ -1072,7 +1070,6 @@
           throw new Error(`Erreur suppression Supabase (${response.status}) : ${text || response.statusText}`);
         }
 
-        // Vérifie si la ligne existe encore côté Supabase (par exemple si la politique RLS ignore DELETE)
         let remainingRows = [];
         try {
           remainingRows = await response.json();
@@ -1137,7 +1134,6 @@
           const rows = await fetchRemoteTripsList();
           const deletedMap = loadDeletedTripsMap();
 
-          // 1. Intègre les marqueurs de suppression distants (__deleted: true) uniquement si plus récents que le voyage local
           rows.forEach((row) => {
             if (!row || !row.id) return;
             const remoteId = String(row.id);
@@ -1160,7 +1156,6 @@
           });
           saveDeletedTripsMap(deletedMap);
 
-          // 2. Retire les voyages explicitement supprimés localement (si la suppression est plus récente que la sauvegarde locale)
           Object.keys(tripsLibrary).forEach((localKey) => {
             const localTrip = tripsLibrary[localKey];
             const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
@@ -1176,7 +1171,6 @@
             }
           });
 
-          // 3. Synchronise les voyages actifs distants
           rows.forEach((row) => {
             if (!row || !row.id) return;
             const remoteId = String(row.id);
@@ -1223,7 +1217,6 @@
             }
           });
 
-          // 4. Envoie vers Supabase tout voyage local non encore synchronisé ou plus récent que le serveur
           for (const key of Object.keys(tripsLibrary)) {
             const localTrip = tripsLibrary[key];
             const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
@@ -1272,6 +1265,58 @@
         if ([71, 73, 75, 85, 86].includes(code)) return "❄️";
         if ([95, 96, 99].includes(code)) return "⛈️";
         return "🌤️";
+      }
+
+      function dominantWeatherIcon(codes) {
+        if (!Array.isArray(codes) || !codes.length) return "🌤️";
+        // Regroupe les codes météo en familles saisonnières afin qu'une averse ponctuelle ne masque pas un climat généralement clément
+        const buckets = new Map();
+        codes.forEach((c) => {
+          const code = Number(c);
+          let bucketIcon = "🌤️";
+          if (code === 0 || code === 1) bucketIcon = "☀️";
+          else if (code === 2 || code === 3) bucketIcon = "⛅";
+          else if (code === 45 || code === 48) bucketIcon = "🌫️";
+          else if ([71, 73, 75, 85, 86].includes(code)) bucketIcon = "❄️";
+          else if ([95, 96, 99].includes(code)) bucketIcon = "⛈️";
+          else if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) bucketIcon = "🌧️";
+
+          buckets.set(bucketIcon, (buckets.get(bucketIcon) || 0) + 1);
+        });
+
+        let bestIcon = "🌤️";
+        let bestCount = -1;
+        buckets.forEach((count, icon) => {
+          if (count > bestCount) {
+            bestCount = count;
+            bestIcon = icon;
+          }
+        });
+        return bestIcon;
+      }
+
+      function shiftIsoDateDays(isoDate, deltaDays) {
+        const dt = new Date(`${isoDate}T12:00:00Z`);
+        dt.setUTCDate(dt.getUTCDate() + deltaDays);
+        return dt.toISOString().slice(0, 10);
+      }
+
+      function buildSeasonalWindowDates(isoDate, today) {
+        const mmdd = isoDate.slice(5);
+        const currentYear = today.getUTCFullYear();
+        const dates = [];
+        for (let offset = 1; offset <= 5; offset++) {
+          const yr = currentYear - offset;
+          const centerIso = `${yr}-${mmdd}`;
+          const prevIso = shiftIsoDateDays(centerIso, -1);
+          const nextIso = shiftIsoDateDays(centerIso, 1);
+          [prevIso, centerIso, nextIso].forEach((d) => {
+            if (d < today.toISOString().slice(0, 10) && !dates.includes(d)) {
+              dates.push(d);
+            }
+          });
+        }
+        return dates.sort();
       }
 
       function buildCitySearchCandidates(cityName) {
@@ -1331,32 +1376,72 @@
           const target = new Date(`${isoDate}T12:00:00Z`);
           const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
 
-          let apiUrl = "";
-          let isSeasonal = false;
           if (diffDays >= 0 && diffDays <= 14) {
-            apiUrl = `https://api.open-meteo.com/v1/forecast?latitude=${step.lat}&longitude=${step.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&start_date=${isoDate}&end_date=${isoDate}`;
-          } else {
-            isSeasonal = true;
-            const pastDate = `${today.getUTCFullYear() - 1}-${isoDate.slice(5)}`;
-            apiUrl = `https://archive-api.open-meteo.com/v1/archive?latitude=${step.lat}&longitude=${step.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&start_date=${pastDate}&end_date=${pastDate}`;
-          }
+            const apiUrl = `https://api.open-meteo.com/v1/forecast?latitude=${step.lat}&longitude=${step.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&start_date=${isoDate}&end_date=${isoDate}`;
+            const res = await fetch(apiUrl);
+            const json = await res.json();
+            const maxT = json?.daily?.temperature_2m_max?.[0];
+            const minT = json?.daily?.temperature_2m_min?.[0];
+            const code = json?.daily?.weathercode?.[0];
 
-          const res = await fetch(apiUrl);
-          const json = await res.json();
-          const maxT = json?.daily?.temperature_2m_max?.[0];
-          const minT = json?.daily?.temperature_2m_min?.[0];
-          const code = json?.daily?.weathercode?.[0];
-
-          if (typeof maxT === "number" && typeof minT === "number") {
-            weatherCache[cacheKey] = {
-              icon: weatherCodeToIcon(code),
-              min: Math.round(minT),
-              max: Math.round(maxT),
-              isSeasonal
-            };
-            saveWeatherCache();
+            if (typeof maxT === "number" && typeof minT === "number") {
+              weatherCache[cacheKey] = {
+                icon: weatherCodeToIcon(code),
+                min: Math.round(minT),
+                max: Math.round(maxT),
+                isSeasonal: false
+              };
+              saveWeatherCache();
+            } else {
+              weatherCache[cacheKey] = { unavailable: true };
+            }
           } else {
-            weatherCache[cacheKey] = { unavailable: true };
+            const windowDates = buildSeasonalWindowDates(isoDate, today);
+            const startRange = windowDates[0];
+            const endRange = windowDates[windowDates.length - 1];
+            const apiUrl = `https://archive-api.open-meteo.com/v1/archive?latitude=${step.lat}&longitude=${step.lon}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&start_date=${startRange}&end_date=${endRange}`;
+            const res = await fetch(apiUrl);
+            const json = await res.json();
+
+            const allDates = json?.daily?.time || [];
+            const allMax = json?.daily?.temperature_2m_max || [];
+            const allMin = json?.daily?.temperature_2m_min || [];
+            const allCodes = json?.daily?.weathercode || [];
+
+            const targetMmDd = isoDate.slice(5);
+            const prevMmDd = shiftIsoDateDays(isoDate, -1).slice(5);
+            const nextMmDd = shiftIsoDateDays(isoDate, 1).slice(5);
+            const allowedMmDd = new Set([prevMmDd, targetMmDd, nextMmDd]);
+
+            const mins = [];
+            const maxs = [];
+            const codes = [];
+
+            allDates.forEach((dStr, idx) => {
+              if (!dStr || !allowedMmDd.has(dStr.slice(5))) return;
+              const lo = allMin[idx];
+              const hi = allMax[idx];
+              const cd = allCodes[idx];
+              if (typeof lo === "number" && typeof hi === "number") {
+                mins.push(lo);
+                maxs.push(hi);
+                if (typeof cd === "number") codes.push(cd);
+              }
+            });
+
+            if (mins.length && maxs.length) {
+              const avgMin = mins.reduce((a, b) => a + b, 0) / mins.length;
+              const avgMax = maxs.reduce((a, b) => a + b, 0) / maxs.length;
+              weatherCache[cacheKey] = {
+                icon: dominantWeatherIcon(codes),
+                min: Math.round(avgMin),
+                max: Math.round(avgMax),
+                isSeasonal: true
+              };
+              saveWeatherCache();
+            } else {
+              weatherCache[cacheKey] = { unavailable: true };
+            }
           }
         } catch (_err) {
           weatherCache[cacheKey] = { unavailable: true };
@@ -1376,7 +1461,7 @@
           el.textContent = "Météo n/d";
           return;
         }
-        el.textContent = `${info.icon} ${info.min}° / ${info.max}°C${info.isSeasonal ? " (moy.)" : ""}`;
+        el.textContent = `${info.icon} ${info.min}° / ${info.max}°C${info.isSeasonal ? " (moy. 5 ans)" : ""}`;
       }
 
       function escapeHtml(str) {
@@ -1512,7 +1597,7 @@
           const cachedWeather = weatherCache[cacheKey];
           let weatherText = navigator.onLine ? "Météo..." : "Météo hors ligne";
           if (cachedWeather && !cachedWeather.loading && !cachedWeather.unavailable) {
-            weatherText = `${cachedWeather.icon} ${cachedWeather.min}° / ${cachedWeather.max}°C${cachedWeather.isSeasonal ? " (moy.)" : ""}`;
+            weatherText = `${cachedWeather.icon} ${cachedWeather.min}° / ${cachedWeather.max}°C${cachedWeather.isSeasonal ? " (moy. 5 ans)" : ""}`;
           } else if (cachedWeather?.unavailable) {
             weatherText = "Météo n/d";
           }
@@ -1873,7 +1958,6 @@
         const remoteById = new Map(remoteRows.map((r) => [String(r.id), r]));
         const deletedMap = loadDeletedTripsMap();
 
-        // 1. Intègre toutes les suppressions distantes (__deleted: true) et purge les clés locales associées
         for (const [remoteId, remoteRow] of remoteById.entries()) {
           const isTombstone = Boolean(remoteRow?.data && typeof remoteRow.data === "object" && remoteRow.data.__deleted);
           if (isTombstone) {
@@ -1892,7 +1976,6 @@
         let pushedCount = 0;
         let pulledCount = 0;
 
-        // 2. Retire les voyages explicitement supprimés localement et propage sur Supabase
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
           const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
@@ -1907,7 +1990,6 @@
           }
         }
 
-        // 3. Déduplique les clés locales pointant vers le même identifiant Supabase
         const seenSyncIds = new Map();
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
@@ -1951,7 +2033,6 @@
           tripState = tripsLibrary[activeTripKey];
         }
 
-        // 4. Synchronise chaque voyage local restant vers Supabase (ou récupère la version distante plus récente)
         for (const key of Object.keys(tripsLibrary)) {
           const localTrip = tripsLibrary[key];
           const syncId = String(localTrip?.supabaseTripId || getEffectiveSupabaseTripId(localTrip) || "").trim();
@@ -1988,7 +2069,6 @@
           }
         }
 
-        // 5. Importe localement les nouveaux voyages créés sur un autre appareil (sauf s'ils ont été supprimés)
         for (const [remoteId, remoteRow] of remoteById.entries()) {
           if (!remoteRow?.data) continue;
           const isTombstone = Boolean(typeof remoteRow.data === "object" && remoteRow.data.__deleted);
@@ -2401,28 +2481,6 @@
       document.getElementById("importJsonBtn").addEventListener("click", () => {
         document.getElementById("importJsonFile").click();
       });
-
-      function extractImportedTripObject(parsed, fallbackFileName) {
-        if (!parsed || typeof parsed !== "object") return null;
-        const candidate =
-          Array.isArray(parsed)
-            ? parsed[0]
-            : parsed.trip && typeof parsed.trip === "object"
-              ? parsed.trip
-              : parsed.data && typeof parsed.data === "object" && Array.isArray(parsed.data.steps)
-                ? parsed.data
-                : parsed;
-        if (!candidate || typeof candidate !== "object") return null;
-        if (!Array.isArray(candidate.steps)) return null;
-        const cleanTitle = String(
-          candidate.title || fallbackFileName.replace(/\.json$/i, "") || "Voyage importé"
-        ).trim();
-        return {
-          ...candidate,
-          title: cleanTitle,
-          steps: candidate.steps
-        };
-      }
 
       document.getElementById("importJsonFile").addEventListener("change", (e) => {
         const file = e.target.files?.[0];
