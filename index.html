@@ -453,7 +453,14 @@
           <section class="lg:col-span-7 card-surface p-3 sm:p-4 space-y-2.5">
             <div class="flex items-center justify-between flex-wrap gap-2">
               <h2 class="font-bold text-sm sm:text-base">Itinéraire détaillé</h2>
-              <div class="flex items-center gap-2 no-print">
+              <div class="flex items-center gap-1.5 no-print">
+                <a
+                  href="#mapCardWrapper"
+                  class="btn-ui text-xs py-1 px-2 lg:hidden"
+                  title="Aller directement à la carte"
+                >
+                  🗺️ Carte
+                </a>
                 <button
                   id="reverseRouteBtn"
                   type="button"
@@ -464,7 +471,7 @@
                 </button>
               </div>
             </div>
-            <div id="stepsListContainer" class="space-y-2.5"></div>
+            <div id="stepsListContainer" class="space-y-2"></div>
           </section>
 
           <!-- Colonne Carte -->
@@ -1671,23 +1678,23 @@
           const stepPalette = getStepPalette(index, step.colorTheme);
 
           const card = document.createElement("article");
-          card.className = "step-card-theme p-3.5 space-y-2.5";
+          card.className = "step-card-theme p-2.5 sm:p-3.5 space-y-1.5 sm:space-y-2.5";
           card.style.setProperty("--step-glow", stepPalette.glow);
           card.style.setProperty("--step-border", stepPalette.border);
           card.style.setProperty("--step-accent", stepPalette.accent);
           card.innerHTML = `
-            <div class="flex items-start justify-between gap-2.5">
+            <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 flex-wrap">
+                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                   <span
-                    class="w-7 h-7 rounded-lg inline-flex items-center justify-center text-xs font-extrabold text-white shrink-0"
+                    class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg inline-flex items-center justify-center text-xs font-extrabold text-white shrink-0"
                     style="background: ${stepPalette.accent}"
                   >
                     ${index + 1}
                   </span>
-                  <h3 class="font-bold text-sm sm:text-base">${escapeHtml(step.city)}</h3>
-                  <span class="text-xs font-semibold px-2 py-0.5 rounded-lg border" style="border-color: var(--border); background: rgba(0,0,0,0.2)">
-                    ${formatIsoToFrShort(stepStartIso)} → ${formatIsoToFrShort(stepEndIso)} (${nights} nuit${nights > 1 ? "s" : ""}${transportExtraDays > 0 ? ` + ${transportExtraDays}j trajet` : ""})
+                  <h3 class="font-bold text-sm sm:text-base leading-tight">${escapeHtml(step.city)}</h3>
+                  <span class="text-[11px] sm:text-xs font-semibold px-1.5 sm:px-2 py-0.5 rounded-lg border" style="border-color: var(--border); background: rgba(0,0,0,0.2)">
+                    ${formatIsoToFrShort(stepStartIso)} → ${formatIsoToFrShort(stepEndIso)} (${nights}n${transportExtraDays > 0 ? ` +${transportExtraDays}j` : ""})
                   </span>
                   ${
                     !isVan
@@ -1696,50 +1703,50 @@
                     type="button"
                     data-action="toggle-booking"
                     data-id="${step.id}"
-                    class="text-[11px] font-bold px-2 py-0.5 rounded-full border cursor-pointer ${
+                    class="text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border cursor-pointer ${
                       isBooked
                         ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/35"
                         : "bg-amber-500/15 text-amber-400 border-amber-500/35"
                     }"
                     title="Cliquer pour basculer Réservé / À réserver"
                   >
-                    ${isBooked ? "✅ Réservé" : "⏳ À réserver"}
+                    ${isBooked ? "✅" : "⏳"} <span class="hidden sm:inline">${isBooked ? "Réservé" : "À réserver"}</span>
                   </button>
                   `
                       : ""
                   }
                 </div>
-                <div class="mt-2 flex flex-wrap items-center gap-2 text-xs" style="color: var(--muted)">
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs" style="color: var(--muted)">
                   ${
                     !isVan
-                      ? `<span class="px-2 py-0.5 rounded-md" style="background: rgba(255,255,255,0.04)">🏨 ${escapeHtml(step.hotel || "Hébergement à définir")}</span>
-                  ${step.bookingRef ? `<span class="px-2 py-0.5 rounded-md" style="background: rgba(255,255,255,0.04)">🔖 ${escapeHtml(step.bookingRef)}</span>` : ""}`
+                      ? `<span class="px-1.5 py-0.5 rounded-md truncate max-w-[180px] sm:max-w-none" style="background: rgba(255,255,255,0.04)">🏨 ${escapeHtml(step.hotel || "À définir")}</span>
+                  ${step.bookingRef ? `<span class="hidden sm:inline px-2 py-0.5 rounded-md" style="background: rgba(255,255,255,0.04)">🔖 ${escapeHtml(step.bookingRef)}</span>` : ""}`
                       : step.hotel
-                        ? `<span class="px-2 py-0.5 rounded-md" style="background: rgba(255,255,255,0.04)">🚐 ${escapeHtml(step.hotel)}</span>`
+                        ? `<span class="px-1.5 py-0.5 rounded-md truncate max-w-[180px] sm:max-w-none" style="background: rgba(255,255,255,0.04)">🚐 ${escapeHtml(step.hotel)}</span>`
                         : ""
                   }
-                  <span class="px-2 py-0.5 rounded-md" style="background: rgba(255,255,255,0.04)">🚗 ${escapeHtml(formatTransportLabel(step))}</span>
+                  <span class="px-1.5 py-0.5 rounded-md truncate max-w-[170px] sm:max-w-none" style="background: rgba(255,255,255,0.04)">🚗 ${escapeHtml(formatTransportLabel(step))}</span>
                 </div>
                 ${
                   step.poi || step.notes
-                    ? `<div class="mt-2 text-xs flex items-start gap-1.5 px-2.5 py-1.5 rounded-lg" style="background: rgba(0,0,0,0.22); color: var(--text)">
+                    ? `<div class="mt-1.5 text-[11px] sm:text-xs flex items-start gap-1.5 px-2 py-1 rounded-lg line-clamp-1 sm:line-clamp-none" style="background: rgba(0,0,0,0.22); color: var(--text)">
                         <span class="shrink-0">📍</span>
-                        <span>${escapeHtml(step.poi || step.notes)}</span>
+                        <span class="truncate sm:whitespace-normal">${escapeHtml(step.poi || step.notes)}</span>
                       </div>`
                     : ""
                 }
               </div>
 
-              <div class="text-right shrink-0 space-y-1.5">
-                <div class="font-extrabold text-sm px-2.5 py-1 rounded-lg inline-block" style="background: ${stepPalette.badgeBg}; color: ${stepPalette.accent}">
+              <div class="text-right shrink-0 space-y-1">
+                <div class="font-extrabold text-xs sm:text-sm px-2 py-0.5 sm:py-1 rounded-lg inline-block" style="background: ${stepPalette.badgeBg}; color: ${stepPalette.accent}">
                   ${stepTotal.toLocaleString("fr-FR")} €
                 </div>
-                <div class="flex items-center justify-end gap-1 no-print">
+                <div class="flex items-center justify-end gap-0.5 sm:gap-1 no-print">
                   <button
                     type="button"
                     data-action="move-up"
                     data-id="${step.id}"
-                    class="btn-ui text-xs py-1 px-1.5 ${index === 0 ? "opacity-40 pointer-events-none" : ""}"
+                    class="btn-ui text-[11px] sm:text-xs py-0.5 sm:py-1 px-1.5 ${index === 0 ? "opacity-40 pointer-events-none" : ""}"
                     title="Monter cette étape"
                   >
                     ↑
@@ -1748,15 +1755,15 @@
                     type="button"
                     data-action="move-down"
                     data-id="${step.id}"
-                    class="btn-ui text-xs py-1 px-1.5 ${index === tripState.steps.length - 1 ? "opacity-40 pointer-events-none" : ""}"
+                    class="btn-ui text-[11px] sm:text-xs py-0.5 sm:py-1 px-1.5 ${index === tripState.steps.length - 1 ? "opacity-40 pointer-events-none" : ""}"
                     title="Descendre cette étape"
                   >
                     ↓
                   </button>
-                  <button type="button" data-action="toggle" data-id="${step.id}" class="btn-ui text-xs py-1 px-2">
-                    ${isExpanded ? "Masquer" : "Détails"}
+                  <button type="button" data-action="toggle" data-id="${step.id}" class="btn-ui text-[11px] sm:text-xs py-0.5 sm:py-1 px-1.5 sm:px-2">
+                    ${isExpanded ? "✕" : "Détails"}
                   </button>
-                  <button type="button" data-action="delete" data-id="${step.id}" class="btn-ui text-xs py-1 px-2 text-rose-500" title="Supprimer">
+                  <button type="button" data-action="delete" data-id="${step.id}" class="btn-ui text-[11px] sm:text-xs py-0.5 sm:py-1 px-1.5 sm:px-2 text-rose-500" title="Supprimer">
                     ✕
                   </button>
                 </div>
