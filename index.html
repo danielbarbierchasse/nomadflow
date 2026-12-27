@@ -113,6 +113,7 @@
           <div class="flex items-center gap-2">
             <h1 id="headerTitle" class="text-base sm:text-xl font-bold truncate">NomadFlow</h1>
             <button id="editCurrentTripHeaderBtn" type="button" class="text-xs opacity-70 hover:opacity-100 p-1 rounded-lg hover:bg-white/10" title="Modifier le voyage">✏️</button>
+            <span data-app-version-badge class="px-2 py-0.5 rounded-full text-[10px] font-semibold surface-alt shrink-0" style="color: var(--muted);" title="Version de l'application">V8</span>
           </div>
           <p id="syncStatusText" class="text-[11px] sm:text-xs truncate" style="color: var(--muted);">Stockage local prêt • Hors ligne disponible</p>
         </div>
@@ -139,6 +140,7 @@
             <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full surface-alt mb-2.5" style="color: var(--muted);">
               <span>🧭</span>
               <span>Carnet d'itinéraires</span>
+              <span data-app-version-badge class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400">V8</span>
             </div>
             <h2 class="text-base sm:text-lg font-bold tracking-tight">Mes voyages</h2>
           </div>
@@ -420,6 +422,7 @@
 
   <script>
     (() => {
+      const APP_VERSION = "V8";
       const STORAGE_KEY = "nomadflow_library_v2";
       const SUPABASE_CONFIG_KEY = "nomadflow_supabase_config_v1";
       const COLORS = [
@@ -453,6 +456,38 @@
         el.classList.remove("hidden");
         clearTimeout(showToast._t);
         showToast._t = setTimeout(() => el.classList.add("hidden"), 2200);
+      }
+
+      function syncAppVersionBadges(versionLabel = APP_VERSION) {
+        const clean = String(versionLabel || APP_VERSION).trim() || APP_VERSION;
+        document.querySelectorAll("[data-app-version-badge]").forEach((el) => {
+          el.textContent = clean;
+        });
+      }
+
+      async function detectServiceWorkerVersion() {
+        syncAppVersionBadges(APP_VERSION);
+        if (!("serviceWorker" in navigator)) return;
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          const swUrl = reg?.active?.scriptURL || reg?.waiting?.scriptURL || reg?.installing?.scriptURL;
+          if (!swUrl) return;
+          const res = await fetch(swUrl, { cache: "no-store" });
+          if (!res.ok) return;
+          const text = await res.text();
+          // Cherche un marqueur de version type V8, v9, CACHE_NAME = 'nomadflow-v8'
+          const match =
+            text.match(/\b(V\d+(?:\.\d+)?)\b/) ||
+            text.match(/nomadflow[-_]?v(\d+(?:\.\d+)?)/i) ||
+            text.match(/version\s*[:=]\s*['"]?v?(\d+(?:\.\d+)?)['"]?/i);
+          if (match) {
+            const raw = match[1];
+            const formatted = /^v/i.test(raw) ? raw.toUpperCase() : `V${raw}`;
+            syncAppVersionBadges(formatted);
+          }
+        } catch (err) {
+          // En aperçu local ou hors SW, on garde APP_VERSION sans erreur
+        }
       }
 
       function createDefaultTrip() {
@@ -1350,6 +1385,13 @@
       });
 
       document.getElementById("homeViewBtn").addEventListener("click", () => setViewMode(true));
+      document.getElementById("scrollToMapBtn").addEventListener("click", () => {
+        if (isHomeView) setViewMode(false);
+        const mapSection = document.getElementById("mapSection");
+        if (mapSection) {
+          mapSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
       document.getElementById("editCurrentTripHeaderBtn").addEventListener("click", () => {
         const trip = getActiveTrip();
         if (trip) openEditTripModal(trip.id);
@@ -1796,6 +1838,7 @@
         loadLibrary();
         syncNewStepFormMode();
         setViewMode(true);
+        detectServiceWorkerVersion();
         autoPullFromSupabaseOnOpen();
       });
 
