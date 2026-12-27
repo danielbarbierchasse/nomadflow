@@ -328,6 +328,15 @@
           <label class="block text-[11px] font-medium mb-1.5" style="color: var(--muted);">Icône</label>
           <div id="editTripIconPalette" class="flex flex-wrap gap-2"></div>
         </div>
+        <div class="pt-1 border-t space-y-2" style="border-color: var(--border);">
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input id="editTripVanModeCheckbox" type="checkbox" class="rounded accent-rose-500" />
+            <span class="text-xs font-medium">🚐 Voyage en fourgon / camping-car (pré-sélectionne Fourgon sur les nouvelles étapes)</span>
+          </label>
+          <button id="editTripApplyVanToAllBtn" type="button" class="px-3 py-1.5 rounded-xl text-[11px] font-semibold surface-alt hover:opacity-90">
+            Appliquer Fourgon à toutes les étapes existantes
+          </button>
+        </div>
       </div>
       <div class="flex justify-end gap-2 pt-1">
         <button id="cancelEditTripBtn" type="button" class="px-4 py-2 rounded-xl text-xs surface-alt">Annuler</button>
@@ -586,6 +595,7 @@
           title: rawTrip.title || rawTrip.name || fallbackTitle || "Voyage importé",
           color: rawTrip.color || "sky",
           icon: rawTrip.icon || "🗺️",
+          vanMode: Boolean(rawTrip.vanMode ?? rawTrip.van_mode ?? false),
           startDate: rawTrip.startDate || rawTrip.start_date || new Date().toISOString().slice(0, 10),
           endDate: rawTrip.endDate || rawTrip.end_date || "",
           myMapsUrl: rawTrip.myMapsUrl || rawTrip.my_maps_url || "",
@@ -1136,6 +1146,7 @@
             <div class="flex flex-wrap gap-1 text-[10px]">
               <span class="px-1.5 py-0.5 rounded-full surface-alt">${trip.steps.length} étape(s)</span>
               <span class="px-1.5 py-0.5 rounded-full surface-alt">${metrics.totalNights} nuit(s)</span>
+              ${trip.vanMode ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold">🚐 Fourgon</span>` : ""}
             </div>
             <div class="flex items-center justify-between pt-0.5">
               <span class="text-[10px] opacity-80">Ouvrir</span>
@@ -1302,6 +1313,7 @@
         editingColor = trip.color || "rose";
         editingIcon = trip.icon || "✈️";
         document.getElementById("editTripTitleInput").value = trip.title;
+        document.getElementById("editTripVanModeCheckbox").checked = Boolean(trip.vanMode);
 
         const colorBox = document.getElementById("editTripColorPalette");
         colorBox.innerHTML = COLORS.map((c) => `
@@ -1601,9 +1613,13 @@
       document.getElementById("toggleAddFormBtn").addEventListener("click", () => {
         if (isHomeView) setViewMode(false);
         pendingInsertIndex = null;
+        const trip = getActiveTrip();
+        const modeSelect = document.getElementById("newStepTransportMode");
+        if (addDrawer.classList.contains("hidden") && trip?.vanMode && modeSelect) {
+          modeSelect.value = "van";
+        }
         syncNewStepFormMode();
         addDrawer.classList.toggle("hidden");
-        const trip = getActiveTrip();
         if (trip) updateMap(trip);
       });
       document.getElementById("closeAddFormBtn").addEventListener("click", () => {
@@ -1732,22 +1748,21 @@
         renderTrip();
       });
 
-      document.getElementById("editTripColorPalette").addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-pick-color]");
-        if (!btn) return;
-        editingColor = btn.dataset.pickColor;
-        document.querySelectorAll("[data-pick-color]").forEach((el) => {
-          el.style.borderColor = el.dataset.pickColor === editingColor ? "#fff" : "transparent";
+      document.getElementById("editTripApplyVanToAllBtn").addEventListener("click", () => {
+        const trip = library.trips.find((t) => t.id === editingTripId);
+        if (!trip) return;
+        trip.vanMode = true;
+        document.getElementById("editTripVanModeCheckbox").checked = true;
+        trip.steps.forEach((step) => {
+          step.transportMode = "van";
+          if (!step.spot && step.hotel) step.spot = step.hotel;
+          step.hotel = "";
+          step.bookingRef = "";
         });
-      });
-      document.getElementById("editTripIconPalette").addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-pick-icon]");
-        if (!btn) return;
-        editingIcon = btn.dataset.pickIcon;
-        document.querySelectorAll("[data-pick-icon]").forEach((el) => {
-          el.classList.toggle("ring-2", el.dataset.pickIcon === editingIcon);
-          el.classList.toggle("ring-rose-500", el.dataset.pickIcon === editingIcon);
-        });
+        trip.updatedAt = Date.now();
+        saveLibrary();
+        renderApp();
+        showToast("Mode Fourgon appliqué à toutes les étapes");
       });
       const closeEditModal = () => document.getElementById("editTripModal").classList.add("hidden");
       document.getElementById("closeEditTripModalBtn").addEventListener("click", closeEditModal);
@@ -1758,6 +1773,7 @@
           trip.title = document.getElementById("editTripTitleInput").value.trim() || trip.title;
           trip.color = editingColor;
           trip.icon = editingIcon;
+          trip.vanMode = Boolean(document.getElementById("editTripVanModeCheckbox").checked);
           trip.updatedAt = Date.now();
           saveLibrary();
           renderApp();
