@@ -85,7 +85,7 @@
         <button id="settingsMenuBtn" type="button" aria-expanded="false" aria-controls="settingsMenuPopover" class="surface-alt w-8 h-8 rounded-xl text-sm font-medium hover:opacity-90 transition flex items-center justify-center" title="Options">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0-.33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0-.33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l-.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
         </button>
         <div id="settingsMenuPopover" class="hidden absolute right-0 mt-1.5 w-44 rounded-2xl p-1.5 shadow-2xl z-50 space-y-1 surface">
@@ -99,10 +99,6 @@
             📥 Importer
             <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
           </label>
-          <button id="themeToggleBtn" type="button" class="w-full px-3 py-2 rounded-xl text-xs font-medium hover:bg-white/10 transition flex items-center gap-2 text-left">
-            <span id="themeToggleIcon">☀️</span>
-            <span id="themeToggleLabel">Mode jour</span>
-          </button>
           <button id="supabaseModalBtn" type="button" class="w-full px-3 py-2 rounded-xl text-xs font-medium hover:bg-white/10 transition flex items-center gap-2 text-left">
             ☁️ Supabase
           </button>
@@ -147,6 +143,9 @@
             <h2 class="text-base sm:text-lg font-bold tracking-tight">Mes voyages</h2>
           </div>
           <div class="flex items-center gap-2 self-start sm:self-center">
+            <button id="homeThemeToggleBtn" type="button" class="surface-alt w-9 h-9 rounded-xl text-sm flex items-center justify-center hover:opacity-90 transition shrink-0" title="Basculer mode jour / nuit" aria-label="Basculer mode jour / nuit">
+              <span id="homeThemeToggleIcon">☀️</span>
+            </button>
             <button id="newTripBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 transition whitespace-nowrap">
               + Nouveau voyage
             </button>
@@ -305,15 +304,15 @@
 
   <!-- MODALE D'ÉDITION DE VOYAGE -->
   <div id="editTripModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="surface rounded-2xl p-5 w-full max-w-sm space-y-4 shadow-2xl">
+    <div class="surface rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold">Modifier le voyage</h3>
         <button id="closeEditTripModalBtn" type="button" class="text-xs px-2 py-1 rounded-lg surface-alt">✕</button>
       </div>
-      <div class="space-y-3">
+      <div class="space-y-3 text-xs">
         <div>
-          <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Nom du voyage</label>
-          <input id="editTripTitleInput" type="text" class="input-base w-full rounded-lg px-3 py-2 text-sm" />
+          <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Titre</label>
+          <input id="editTripTitleInput" type="text" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
         </div>
         <div>
           <label class="block text-[11px] font-medium mb-1.5" style="color: var(--muted);">Couleur</label>
@@ -325,7 +324,7 @@
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-1">
-        <button id="cancelEditTripBtn" type="button" class="px-3 py-2 rounded-xl text-xs surface-alt">Annuler</button>
+        <button id="cancelEditTripBtn" type="button" class="px-4 py-2 rounded-xl text-xs surface-alt">Annuler</button>
         <button id="saveEditTripBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600">Enregistrer</button>
       </div>
     </div>
@@ -348,7 +347,7 @@
 
   <!-- MODALE SUPABASE -->
   <div id="supabaseModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="surface rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl">
+    <div class="surface rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <h3 class="text-sm font-bold">☁️ Supabase</h3>
         <button id="closeSupabaseModalBtn" type="button" class="text-xs px-2 py-1 rounded-lg surface-alt">✕</button>
@@ -365,17 +364,29 @@
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Table</label>
-            <input id="sbTableInput" type="text" value="trips" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
+            <input id="sbTableInput" type="text" value="trips" placeholder="trips" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
           </div>
           <div>
-            <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Code bibliothèque (tous les voyages)</label>
-            <input id="sbTripIdInput" type="text" placeholder="nomadflow-library" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Code bibliothèque</label>
+            <input id="sbTripIdInput" type="text" value="nomadflow-library" placeholder="nomadflow-library" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
           </div>
         </div>
         <p class="text-[11px]" style="color: var(--muted);">Un seul code synchronise l'ensemble de tes voyages (plus besoin d'un ID par voyage).</p>
+        <div id="sbInspectPanel" class="hidden surface-alt rounded-xl p-2.5 space-y-2 max-h-56 overflow-y-auto">
+          <div class="flex items-center justify-between gap-2">
+            <span id="sbInspectSummary" class="text-[11px] font-semibold"></span>
+            <button id="sbMergeAllBtn" type="button" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30">
+              + Tout fusionner
+            </button>
+          </div>
+          <div id="sbInspectList" class="space-y-1.5"></div>
+        </div>
       </div>
       <div class="flex flex-wrap justify-between gap-2 pt-1">
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+          <button id="sbInspectBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold surface-alt hover:opacity-90">
+            🔍 Inspecter
+          </button>
           <button id="sbPullBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold surface-alt hover:opacity-90">
             ⬇️ Charger
           </button>
@@ -385,6 +396,7 @@
         </div>
         <button id="sbSaveConfigBtn" type="button" class="px-3 py-2 rounded-xl text-xs surface-alt">Enregistrer</button>
       </div>
+      <div id="sbInspectResults" class="hidden space-y-2 border-t pt-3" style="border-color: var(--border);"></div>
     </div>
   </div>
 
@@ -498,6 +510,7 @@
       let activeMapMode = "mymaps";
       let isMapExpanded = false;
       let isSupabaseSyncing = false;
+      let inspectedRowsCache = [];
 
       function loadSupabaseConfig() {
         try {
@@ -598,6 +611,105 @@
           return { activeTripId: single.id, trips: [single] };
         }
         return null;
+      }
+
+      let inspectedRows = [];
+
+      function extractTripsFromRow(row, idx) {
+        const lib = extractLibraryFromRow(row, row?.id || `row-${idx}`);
+        if (lib && Array.isArray(lib.trips) && lib.trips.length > 0) {
+          return lib.trips;
+        }
+        const single = normalizeImportedTrip(row, row?.id || `row-${idx}`, row?.title || `Ligne ${idx + 1}`);
+        return single ? [single] : [];
+      }
+
+      function renderInspectedRows(rows, tableName) {
+        const panel = document.getElementById("sbInspectPanel");
+        const summary = document.getElementById("sbInspectSummary");
+        const list = document.getElementById("sbInspectList");
+        if (!panel || !summary || !list) return;
+
+        inspectedRows = rows.map((row, idx) => ({
+          row,
+          trips: extractTripsFromRow(row, idx)
+        }));
+
+        const totalTrips = inspectedRows.reduce((acc, item) => acc + item.trips.length, 0);
+        summary.textContent = `${tableName} : ${inspectedRows.length} ligne(s), ${totalTrips} voyage(s)`;
+        list.innerHTML = "";
+
+        if (inspectedRows.length === 0) {
+          list.innerHTML = `<div class="text-[11px]" style="color: var(--muted);">Aucune ligne trouvée dans cette table.</div>`;
+        } else {
+          inspectedRows.forEach((item, idx) => {
+            const titles = item.trips.map((t) => `${t.icon || "🗺️"} ${t.title} (${t.steps.length} ét.)`).join(", ") || "Aperçu indisponible";
+            const rowId = item.row?.id ?? `ligne-${idx + 1}`;
+            const el = document.createElement("div");
+            el.className = "rounded-lg p-2 surface flex items-start justify-between gap-2";
+            el.innerHTML = `
+              <div class="min-w-0">
+                <div class="text-[11px] font-bold truncate">${String(rowId)}</div>
+                <div class="text-[10px] break-words" style="color: var(--muted);">${titles}</div>
+              </div>
+              <button type="button" data-merge-row="${idx}" class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 shrink-0">
+                + Fusionner
+              </button>
+            `;
+            list.appendChild(el);
+          });
+        }
+        panel.classList.remove("hidden");
+      }
+
+      function mergeTripsIntoLibrary(tripsToMerge) {
+        let added = 0;
+        let updated = 0;
+        tripsToMerge.forEach((incoming) => {
+          if (!incoming) return;
+          const existingIdx = library.trips.findIndex((t) => t.id === incoming.id);
+          if (existingIdx >= 0) {
+            const existing = library.trips[existingIdx];
+            const incomingSteps = incoming.steps?.length || 0;
+            const existingSteps = existing.steps?.length || 0;
+            if (incomingSteps > existingSteps || (incoming.updatedAt || 0) > (existing.updatedAt || 0)) {
+              library.trips[existingIdx] = { ...existing, ...incoming };
+              updated += 1;
+            }
+          } else {
+            library.trips.push({
+              ...incoming,
+              id: `${incoming.id || "trip"}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`
+            });
+            added += 1;
+          }
+        });
+        if (library.trips.length > 0 && !library.activeTripId) {
+          library.activeTripId = library.trips[0].id;
+        }
+        saveLibrary();
+        renderApp();
+        return { added, updated };
+      }
+
+      async function inspectSupabaseTable() {
+        const cfg = getSupabaseConfigFromModal();
+        if (!cfg.url || !cfg.anonKey) {
+          throw new Error("URL ou clé anon manquante");
+        }
+        const endpoint = `${cfg.url}/rest/v1/${encodeURIComponent(cfg.table)}?select=*&limit=50`;
+        const res = await fetch(endpoint, {
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`
+          }
+        });
+        if (!res.ok) {
+          const txt = await res.text();
+          throw new Error(`HTTP ${res.status} ${txt.slice(0, 120)}`);
+        }
+        const rows = await res.json();
+        renderInspectedRows(Array.isArray(rows) ? rows : [], cfg.table);
       }
 
       async function pushTripToSupabase() {
@@ -1220,17 +1332,20 @@
         if (trip) openEditTripModal(trip.id);
       });
 
-      document.getElementById("themeToggleBtn").addEventListener("click", () => {
+      function toggleThemeMode() {
         const html = document.documentElement;
         const isLight = html.classList.toggle("light");
-        document.getElementById("themeToggleIcon").textContent = isLight ? "🌙" : "☀️";
-        document.getElementById("themeToggleLabel").textContent = isLight ? "Mode nuit" : "Mode jour";
-        closeSettingsMenu();
-      });
+        const icon = isLight ? "🌙" : "☀️";
+        const label = isLight ? "Mode nuit" : "Mode jour";
+        const homeIcon = document.getElementById("homeThemeToggleIcon");
+        const menuIcon = document.getElementById("themeToggleIcon");
+        const menuLabel = document.getElementById("themeToggleLabel");
+        if (homeIcon) homeIcon.textContent = icon;
+        if (menuIcon) menuIcon.textContent = icon;
+        if (menuLabel) menuLabel.textContent = label;
+      }
 
-      document.getElementById("scrollToMapBtn").addEventListener("click", () => {
-        document.getElementById("mapSection").scrollIntoView({ behavior: "smooth" });
-      });
+      document.getElementById("homeThemeToggleBtn").addEventListener("click", toggleThemeMode);
 
       document.getElementById("syncBtn").addEventListener("click", () => {
         saveLibrary();
@@ -1246,6 +1361,7 @@
         document.getElementById("sbAnonKeyInput").value = cfg.anonKey;
         document.getElementById("sbTableInput").value = cfg.table;
         document.getElementById("sbTripIdInput").value = cfg.libraryId;
+        document.getElementById("sbInspectResults").classList.add("hidden");
         supabaseModal.classList.remove("hidden");
       });
       document.getElementById("closeSupabaseModalBtn").addEventListener("click", () => {
@@ -1255,6 +1371,28 @@
         getSupabaseConfigFromModal();
         supabaseModal.classList.add("hidden");
         showToast("Configuration Supabase enregistrée");
+      });
+      document.getElementById("sbInspectBtn").addEventListener("click", async () => {
+        try {
+          await inspectSupabaseTable();
+        } catch (err) {
+          console.error(err);
+          showToast(`Erreur inspection (${err.message || "réseau"})`);
+        }
+      });
+      document.getElementById("sbInspectList").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-merge-row]");
+        if (!btn) return;
+        const idx = Number(btn.dataset.mergeRow);
+        const item = inspectedRows[idx];
+        if (!item) return;
+        const { added, updated } = mergeTripsIntoLibrary(item.trips);
+        showToast(`Fusionné : +${added} ajouté(s), ${updated} mis à jour`);
+      });
+      document.getElementById("sbMergeAllBtn").addEventListener("click", () => {
+        const allTrips = inspectedRows.flatMap((item) => item.trips || []);
+        const { added, updated } = mergeTripsIntoLibrary(allTrips);
+        showToast(`Tout fusionné : +${added} ajouté(s), ${updated} mis à jour`);
       });
       document.getElementById("sbPushBtn").addEventListener("click", async () => {
         try {
