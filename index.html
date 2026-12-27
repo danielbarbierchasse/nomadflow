@@ -8,7 +8,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <!-- Leaflet pour la carte interactive -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
@@ -81,16 +80,15 @@
   <div class="max-w-6xl mx-auto px-3 sm:px-5 py-4 space-y-4 overflow-x-hidden">
 
     <!-- EN-TÊTE PRINCIPAL -->
-    <header id="tripHeader" class="surface rounded-2xl p-3.5 sm:p-5 shadow-lg no-print relative">
-      <!-- Menu molette (Sync, JSON, Importer, Nuit/Jour) dans le coin supérieur droit de la tuile -->
-      <div id="settingsMenuWrap" class="relative float-right ml-2 z-20">
+    <header id="tripHeader" class="surface rounded-2xl p-3.5 sm:p-5 shadow-lg no-print relative z-30">
+      <div id="settingsMenuWrap" class="relative float-right ml-2 z-40">
         <button id="settingsMenuBtn" type="button" aria-expanded="false" aria-controls="settingsMenuPopover" class="surface-alt w-8 h-8 rounded-xl text-sm font-medium hover:opacity-90 transition flex items-center justify-center" title="Options">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0-.33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
         </button>
-        <div id="settingsMenuPopover" class="hidden absolute right-0 mt-1.5 w-44 rounded-2xl p-1.5 shadow-2xl z-40 space-y-1 surface">
+        <div id="settingsMenuPopover" class="hidden absolute right-0 mt-1.5 w-44 rounded-2xl p-1.5 shadow-2xl z-50 space-y-1 surface">
           <button id="syncBtn" type="button" class="w-full px-3 py-2 rounded-xl text-xs font-medium hover:bg-white/10 transition flex items-center gap-2 text-left">
             🔄 Sync
           </button>
@@ -124,7 +122,6 @@
         </div>
       </div>
 
-      <!-- Barre d'actions : grille 2 colonnes sur mobile, 1 ligne sur desktop -->
       <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 items-center pr-24 sm:pr-0">
         <button id="homeViewBtn" type="button" class="surface-alt px-2 py-2 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-medium hover:opacity-90 transition text-center whitespace-nowrap">
           🏠 Accueil
@@ -140,7 +137,7 @@
 
     <!-- VUE ACCUEIL : MES VOYAGES -->
     <section id="homeView" class="space-y-6 sm:space-y-8">
-      <div id="homeTripsCard" class="hero-banner rounded-3xl p-5 sm:p-7 shadow-lg relative overflow-hidden">
+      <div id="homeTripsCard" class="hero-banner rounded-3xl p-5 sm:p-7 shadow-lg relative z-30">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div class="pr-10 sm:pr-0">
             <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full surface-alt mb-2.5" style="color: var(--muted);">
@@ -153,17 +150,16 @@
             <button id="newTripBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 transition whitespace-nowrap">
               + Nouveau voyage
             </button>
-            <div id="homeSettingsSlot" class="flex items-center"></div>
+            <div id="homeSettingsSlot" class="flex items-center relative z-40"></div>
           </div>
         </div>
       </div>
 
-      <div id="tripsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+      <div id="tripsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 relative z-10"></div>
     </section>
 
     <!-- VUE ITINÉRAIRE -->
     <section id="tripView" class="hidden space-y-4">
-      <!-- Bandeau récapitulatif (4 colonnes sans budget) -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div class="surface rounded-xl p-3">
           <div class="text-[10px] uppercase tracking-wide font-semibold" style="color: var(--muted);">Départ</div>
@@ -183,7 +179,6 @@
         </div>
       </div>
 
-      <!-- Tiroir d'ajout / intercalation d'étape -->
       <div id="addDrawer" class="hidden surface rounded-2xl p-4 no-print">
         <div class="flex items-center justify-between mb-3">
           <h3 id="addDrawerTitle" class="text-sm font-bold">Ajouter une étape</h3>
@@ -250,7 +245,6 @@
         </form>
       </div>
 
-      <!-- Grille principale : Liste des étapes + Carte -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div class="lg:col-span-7 space-y-2" id="stepsListContainer"></div>
         <div id="mapSection" class="lg:col-span-5 surface rounded-2xl p-3 lg:sticky lg:top-4 space-y-2.5">
@@ -309,7 +303,7 @@
     </section>
   </div>
 
-  <!-- MODALE D'ÉDITION DE VOYAGE (crayon ✏️) -->
+  <!-- MODALE D'ÉDITION DE VOYAGE -->
   <div id="editTripModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="surface rounded-2xl p-5 w-full max-w-sm space-y-4 shadow-2xl">
       <div class="flex items-center justify-between">
@@ -374,10 +368,11 @@
             <input id="sbTableInput" type="text" value="trips" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
           </div>
           <div>
-            <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">ID du voyage</label>
-            <input id="sbTripIdInput" type="text" placeholder="sri-lanka-2027" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Code bibliothèque (tous les voyages)</label>
+            <input id="sbTripIdInput" type="text" placeholder="nomadflow-library" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
           </div>
         </div>
+        <p class="text-[11px]" style="color: var(--muted);">Un seul code synchronise l'ensemble de tes voyages (plus besoin d'un ID par voyage).</p>
       </div>
       <div class="flex flex-wrap justify-between gap-2 pt-1">
         <div class="flex gap-2">
@@ -399,6 +394,7 @@
   <script>
     (() => {
       const STORAGE_KEY = "nomadflow_library_v2";
+      const SUPABASE_CONFIG_KEY = "nomadflow_supabase_config_v1";
       const COLORS = [
         { id: "rose", border: "#f43f5e", bg: "rgba(244,63,94,0.14)", badge: "#f43f5e" },
         { id: "emerald", border: "#10b981", bg: "rgba(16,185,129,0.14)", badge: "#10b981" },
@@ -501,7 +497,7 @@
       let pendingDeleteAction = null;
       let activeMapMode = "mymaps";
       let isMapExpanded = false;
-      const SUPABASE_CONFIG_KEY = "nomadflow_supabase_config_v1";
+      let isSupabaseSyncing = false;
 
       function loadSupabaseConfig() {
         try {
@@ -510,15 +506,21 @@
           return {
             url: (parsed.url || "").trim(),
             anonKey: (parsed.anonKey || "").trim(),
-            table: (parsed.table || "trips").trim() || "trips"
+            table: (parsed.table || "trips").trim() || "trips",
+            libraryId: (parsed.libraryId || parsed.tripId || "nomadflow-library").trim() || "nomadflow-library"
           };
         } catch (e) {
-          return { url: "", anonKey: "", table: "trips" };
+          return { url: "", anonKey: "", table: "trips", libraryId: "nomadflow-library" };
         }
       }
 
       function saveSupabaseConfig(cfg) {
-        localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify(cfg));
+        localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify({
+          url: (cfg.url || "").trim(),
+          anonKey: (cfg.anonKey || "").trim(),
+          table: (cfg.table || "trips").trim() || "trips",
+          libraryId: (cfg.libraryId || cfg.tripId || "nomadflow-library").trim() || "nomadflow-library"
+        }));
       }
 
       function getSupabaseConfigFromModal() {
@@ -526,81 +528,193 @@
         const cfg = {
           url: (document.getElementById("sbUrlInput").value || "").trim().replace(/\/+$/, ""),
           anonKey: (document.getElementById("sbAnonKeyInput").value || "").trim(),
-          table: (document.getElementById("sbTableInput").value || "trips").trim() || "trips"
+          table: (document.getElementById("sbTableInput").value || "trips").trim() || "trips",
+          libraryId: (document.getElementById("sbTripIdInput").value || "").trim() || "nomadflow-library"
         };
-        const trip = getActiveTrip();
-        const tripId = (document.getElementById("sbTripIdInput").value || "").trim() || trip?.supabaseTripId || trip?.id || "";
-        if (trip && tripId) trip.supabaseTripId = tripId;
         saveSupabaseConfig(cfg);
-        saveLibrary();
-        return { ...cfg, tripId, current };
+        return { ...cfg, tripId: cfg.libraryId, current };
+      }
+
+      function normalizeImportedTrip(rawTrip, fallbackId, fallbackTitle) {
+        if (!rawTrip || typeof rawTrip !== "object") return null;
+        const stepsSource = Array.isArray(rawTrip.steps)
+          ? rawTrip.steps
+          : Array.isArray(rawTrip.stages)
+          ? rawTrip.stages
+          : Array.isArray(rawTrip.etapes)
+          ? rawTrip.etapes
+          : [];
+        const steps = stepsSource.map((s, idx) => ({
+          id: s?.id || `step-${Date.now()}-${idx}`,
+          city: s?.city || s?.name || s?.title || s?.ville || `Étape ${idx + 1}`,
+          nights: Math.max(0, Number(s?.nights ?? s?.nuits ?? 0) || 0),
+          transportMode: s?.transportMode || s?.transport_mode || s?.mode || "car",
+          transport: s?.transport || s?.transportDetail || "",
+          transportHours: Math.max(0, Number(s?.transportHours ?? s?.transport_hours ?? s?.hours ?? 0) || 0),
+          departureTime: s?.departureTime || s?.departure_time || "",
+          hotel: s?.hotel || s?.accommodation || "",
+          bookingStatus: s?.bookingStatus || s?.booking_status || "none",
+          bookingRef: s?.bookingRef || s?.booking_ref || "",
+          poi: s?.poi || s?.notes || "",
+          notes: s?.notes || s?.poi || "",
+          color: s?.color || ""
+        }));
+        return {
+          id: rawTrip.id || fallbackId || `trip-${Date.now()}`,
+          title: rawTrip.title || rawTrip.name || fallbackTitle || "Voyage importé",
+          color: rawTrip.color || "sky",
+          icon: rawTrip.icon || "🗺️",
+          startDate: rawTrip.startDate || rawTrip.start_date || new Date().toISOString().slice(0, 10),
+          endDate: rawTrip.endDate || rawTrip.end_date || "",
+          myMapsUrl: rawTrip.myMapsUrl || rawTrip.my_maps_url || "",
+          updatedAt: Date.now(),
+          steps
+        };
+      }
+
+      function extractLibraryFromRow(row, fallbackId) {
+        const payload = row?.data && typeof row.data === "object"
+          ? row.data
+          : row?.payload && typeof row.payload === "object"
+          ? row.payload
+          : row;
+
+        if (payload && Array.isArray(payload.trips) && payload.trips.length > 0) {
+          const trips = payload.trips
+            .map((t, i) => normalizeImportedTrip(t, t?.id || `trip-${i}`, t?.title || `Voyage ${i + 1}`))
+            .filter(Boolean);
+          if (trips.length > 0) {
+            return {
+              activeTripId: payload.activeTripId && trips.some((t) => t.id === payload.activeTripId)
+                ? payload.activeTripId
+                : trips[0].id,
+              trips
+            };
+          }
+        }
+
+        const single = normalizeImportedTrip(payload, fallbackId, row?.title || "Voyage importé");
+        if (single && Array.isArray(single.steps)) {
+          return { activeTripId: single.id, trips: [single] };
+        }
+        return null;
       }
 
       async function pushTripToSupabase() {
-        const trip = getActiveTrip();
-        if (!trip) return;
-        const { url, anonKey, table, tripId } = getSupabaseConfigFromModal();
-        if (!url || !anonKey || !tripId) {
-          showToast("Renseigne URL, clé anon et ID du voyage");
-          return;
+        const cfg = getSupabaseConfigFromModal();
+        if (!cfg.url || !cfg.anonKey) {
+          throw new Error("URL ou clé anon manquante");
         }
-        const payload = {
-          id: tripId,
-          title: trip.title,
+        const libId = cfg.libraryId || "nomadflow-library";
+        const activeTrip = getActiveTrip();
+        const payload = JSON.stringify({
+          id: libId,
+          title: activeTrip?.title || "Bibliothèque NomadFlow",
           updated_at: new Date().toISOString(),
-          data: { ...trip, id: tripId, supabaseTripId: tripId }
-        };
-        const res = await fetch(`${url}/rest/v1/${encodeURIComponent(table)}?on_conflict=id`, {
+          data: {
+            activeTripId: library.activeTripId,
+            trips: library.trips
+          }
+        });
+        const endpoint = `${cfg.url}/rest/v1/${encodeURIComponent(cfg.table)}?on_conflict=id`;
+        const res = await fetch(endpoint, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`,
             Prefer: "resolution=merge-duplicates,return=representation"
           },
-          body: JSON.stringify(payload)
+          body: payload
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        trip.updatedAt = Date.now();
-        saveLibrary();
-        showToast("Voyage envoyé sur Supabase !");
+        if (!res.ok) {
+          const txt = await res.text();
+          throw new Error(`HTTP ${res.status} ${txt.slice(0, 120)}`);
+        }
+        showToast(`Bibliothèque envoyée (${library.trips.length} voyage(s))`);
       }
 
       async function pullTripFromSupabase() {
-        const { url, anonKey, table, tripId } = getSupabaseConfigFromModal();
-        if (!url || !anonKey || !tripId) {
-          showToast("Renseigne URL, clé anon et ID du voyage");
-          return;
+        const cfg = getSupabaseConfigFromModal();
+        if (!cfg.url || !cfg.anonKey) {
+          throw new Error("URL ou clé anon manquante");
         }
-        const endpoint = `${url}/rest/v1/${encodeURIComponent(table)}?id=eq.${encodeURIComponent(tripId)}&select=*`;
+        const libId = cfg.libraryId || "nomadflow-library";
+        const endpoint = `${cfg.url}/rest/v1/${encodeURIComponent(cfg.table)}?id=eq.${encodeURIComponent(libId)}&select=*`;
         const res = await fetch(endpoint, {
           headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`
           }
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const txt = await res.text();
+          throw new Error(`HTTP ${res.status} ${txt.slice(0, 120)}`);
+        }
         const rows = await res.json();
         const row = Array.isArray(rows) ? rows[0] : null;
-        const remoteTrip = row?.data && typeof row.data === "object" ? row.data : row;
-        if (!remoteTrip || !Array.isArray(remoteTrip.steps)) {
-          showToast("Aucun voyage trouvé sur Supabase");
-          return;
+        const importedLib = row ? extractLibraryFromRow(row, libId) : null;
+        if (!importedLib) {
+          throw new Error("Aucune bibliothèque trouvée pour ce code");
         }
-        const normalized = {
-          ...remoteTrip,
-          id: remoteTrip.id || tripId,
-          supabaseTripId: tripId,
-          title: remoteTrip.title || row.title || tripId,
-          updatedAt: Date.now()
-        };
-        const idx = library.trips.findIndex((t) => t.id === normalized.id || t.supabaseTripId === tripId);
-        if (idx >= 0) library.trips[idx] = normalized;
-        else library.trips.unshift(normalized);
-        library.activeTripId = normalized.id;
+        library = importedLib;
         saveLibrary();
-        setViewMode(false);
-        showToast("Voyage chargé depuis Supabase !");
+        renderApp();
+        showToast(`Bibliothèque chargée (${library.trips.length} voyage(s))`);
+      }
+
+      async function autoPullFromSupabaseOnOpen() {
+        const cfg = loadSupabaseConfig();
+        if (!cfg.url || !cfg.anonKey || !cfg.libraryId || isSupabaseSyncing) return;
+        isSupabaseSyncing = true;
+        try {
+          const endpoint = `${cfg.url.replace(/\/+$/, "")}/rest/v1/${encodeURIComponent(cfg.table)}?id=eq.${encodeURIComponent(cfg.libraryId)}&select=*`;
+          const res = await fetch(endpoint, {
+            headers: {
+              apikey: cfg.anonKey,
+              Authorization: `Bearer ${cfg.anonKey}`
+            }
+          });
+          if (!res.ok) return;
+          const rows = await res.json();
+          const row = Array.isArray(rows) ? rows[0] : null;
+          const importedLib = row ? extractLibraryFromRow(row, cfg.libraryId) : null;
+          if (!importedLib) return;
+          library = importedLib;
+          saveLibrary();
+          renderApp();
+        } catch (err) {
+          console.warn("Auto-pull Supabase ignoré :", err);
+        } finally {
+          isSupabaseSyncing = false;
+        }
+      }
+
+      function autoPushToSupabaseOnClose() {
+        const cfg = loadSupabaseConfig();
+        if (!cfg.url || !cfg.anonKey || !cfg.libraryId || !Array.isArray(library.trips) || isSupabaseSyncing) return;
+        const activeTrip = getActiveTrip();
+        const payload = JSON.stringify({
+          id: cfg.libraryId,
+          title: activeTrip?.title || "Bibliothèque NomadFlow",
+          updated_at: new Date().toISOString(),
+          data: {
+            activeTripId: library.activeTripId,
+            trips: library.trips
+          }
+        });
+        const endpoint = `${cfg.url.replace(/\/+$/, "")}/rest/v1/${encodeURIComponent(cfg.table)}?on_conflict=id`;
+        fetch(endpoint, {
+          method: "POST",
+          keepalive: true,
+          headers: {
+            "Content-Type": "application/json",
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`,
+            Prefer: "resolution=merge-duplicates,return=representation"
+          },
+          body: payload
+        }).catch(() => {});
       }
 
       function getActiveTrip() {
@@ -1035,7 +1149,6 @@
                 </div>
               </div>
             ` : ""}
-
           `;
           container.appendChild(card);
         });
@@ -1080,7 +1193,6 @@
         document.getElementById("editTripModal").classList.remove("hidden");
       }
 
-      // --- Événements globaux ---
       const settingsMenuBtn = document.getElementById("settingsMenuBtn");
       const settingsMenuPopover = document.getElementById("settingsMenuPopover");
 
@@ -1130,11 +1242,10 @@
       document.getElementById("supabaseModalBtn").addEventListener("click", () => {
         closeSettingsMenu();
         const cfg = loadSupabaseConfig();
-        const trip = getActiveTrip();
         document.getElementById("sbUrlInput").value = cfg.url;
         document.getElementById("sbAnonKeyInput").value = cfg.anonKey;
         document.getElementById("sbTableInput").value = cfg.table;
-        document.getElementById("sbTripIdInput").value = trip?.supabaseTripId || trip?.id || "";
+        document.getElementById("sbTripIdInput").value = cfg.libraryId;
         supabaseModal.classList.remove("hidden");
       });
       document.getElementById("closeSupabaseModalBtn").addEventListener("click", () => {
@@ -1151,7 +1262,7 @@
           supabaseModal.classList.add("hidden");
         } catch (err) {
           console.error(err);
-          showToast("Erreur envoi Supabase");
+          showToast(`Erreur envoi Supabase (${err.message || "réseau"})`);
         }
       });
       document.getElementById("sbPullBtn").addEventListener("click", async () => {
@@ -1160,7 +1271,7 @@
           supabaseModal.classList.add("hidden");
         } catch (err) {
           console.error(err);
-          showToast("Erreur chargement Supabase");
+          showToast(`Erreur chargement Supabase (${err.message || "réseau"})`);
         }
       });
 
@@ -1184,16 +1295,8 @@
         reader.onload = () => {
           try {
             const data = JSON.parse(reader.result);
-            if (!data || !Array.isArray(data.steps)) throw new Error("Format invalide");
-            const imported = {
-              id: `trip-${Date.now()}`,
-              title: data.title || file.name.replace(/\.json$/i, ""),
-              color: data.color || "sky",
-              icon: data.icon || "🗺️",
-              startDate: data.startDate || new Date().toISOString().slice(0, 10),
-              updatedAt: Date.now(),
-              steps: data.steps
-            };
+            const imported = normalizeImportedTrip(data, `trip-${Date.now()}`, file.name.replace(/\.json$/i, ""));
+            if (!imported) throw new Error("Format invalide");
             library.trips.unshift(imported);
             library.activeTripId = imported.id;
             saveLibrary();
@@ -1479,7 +1582,6 @@
         renderTrip();
       });
 
-      // Modale d'édition de voyage
       document.getElementById("editTripColorPalette").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-pick-color]");
         if (!btn) return;
@@ -1514,7 +1616,6 @@
         closeEditModal();
       });
 
-      // Modale de confirmation de suppression
       const closeDeleteModal = () => {
         document.getElementById("confirmDeleteModal").classList.add("hidden");
         pendingDeleteAction = null;
@@ -1529,6 +1630,12 @@
         loadLibrary();
         syncNewStepFormMode();
         setViewMode(true);
+        autoPullFromSupabaseOnOpen();
+      });
+
+      window.addEventListener("pagehide", autoPushToSupabaseOnClose);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") autoPushToSupabaseOnClose();
       });
     })();
   </script>
