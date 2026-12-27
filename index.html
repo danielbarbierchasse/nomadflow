@@ -200,7 +200,9 @@
               <option value="train">🚆 Train</option>
               <option value="bus">🚌 Bus</option>
               <option value="boat">⛴️ Bateau</option>
-              <option value="van">🚐 Van / Camping-car</option>
+              <option value="van">🚐 Fourgon / Camping-car</option>
+              <option value="tuktuk">🛺 Tuk-tuk</option>
+              <option value="scooter">🛵 Scooter</option>
               <option value="walk">🥾 À pied / Trek</option>
             </select>
           </div>
@@ -219,6 +221,10 @@
           <div id="newStepHotelWrap">
             <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Hébergement</label>
             <input id="newStepHotel" type="text" placeholder="Nom de l'hôtel..." class="input-base w-full rounded-lg px-3 py-2 text-xs" />
+          </div>
+          <div id="newStepSpotWrap" class="hidden">
+            <label class="block text-[11px] font-medium mb-1 text-emerald-400">Spot (bivouac / aire)</label>
+            <input id="newStepSpot" type="text" placeholder="Ex: Park4Night, aire côtière..." class="input-base w-full rounded-lg px-3 py-2 text-xs" />
           </div>
           <div id="newStepBookingWrap">
             <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Statut réservation</label>
@@ -422,12 +428,14 @@
         train: "🚆 Train",
         bus: "🚌 Bus",
         boat: "⛴️ Bateau",
-        van: "🚐 Van",
+        van: "🚐 Fourgon / Camping-car",
+        tuktuk: "🛺 Tuk-tuk",
+        scooter: "🛵 Scooter",
         walk: "🥾 Trek"
       };
 
       const isFlightMode = (mode) => mode === "flight";
-      const isVanOrCamperMode = (mode) => mode === "van";
+      const isVanOrCamperMode = (mode) => mode === "van" || mode === "camper" || mode === "motorhome";
       const getColorMeta = (colorId) => COLORS.find((c) => c.id === colorId) || COLORS[0];
 
       function showToast(msg) {
@@ -566,6 +574,7 @@
           transportHours: Math.max(0, Number(s?.transportHours ?? s?.transport_hours ?? s?.hours ?? 0) || 0),
           departureTime: s?.departureTime || s?.departure_time || "",
           hotel: s?.hotel || s?.accommodation || "",
+          spot: s?.spot || s?.bivouac || "",
           bookingStatus: s?.bookingStatus || s?.booking_status || "none",
           bookingRef: s?.bookingRef || s?.booking_ref || "",
           poi: s?.poi || s?.notes || "",
@@ -1091,6 +1100,7 @@
         document.getElementById("newStepDepartureTimeWrap").classList.toggle("hidden", !isFlightMode(mode));
         document.getElementById("newStepTransportWrap").classList.toggle("hidden", isVan);
         document.getElementById("newStepHotelWrap").classList.toggle("hidden", isVan);
+        document.getElementById("newStepSpotWrap").classList.toggle("hidden", !isVan);
         document.getElementById("newStepBookingWrap").classList.toggle("hidden", isVan);
         document.getElementById("newStepRefWrap").classList.toggle("hidden", isVan);
         document.getElementById("addDrawerTitle").textContent =
@@ -1187,8 +1197,9 @@
                   <span class="px-1.5 py-0.5 rounded surface-alt">${formatDateFR(step.arrivalDate)}</span>
                   <span class="px-1.5 py-0.5 rounded surface-alt">${step.nights || 0} nuit(s)</span>
                   <span class="px-1.5 py-0.5 rounded surface-alt">${TRANSPORT_LABELS[step.transportMode] || "🚗"} ${step.transportHours ? `${step.transportHours}h` : ""}</span>
+                  ${isVan && step.spot ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-medium">📍 Spot : ${step.spot}</span>` : ""}
                   ${step.arrivalTimeText ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400 font-medium">${step.arrivalTimeText}</span>` : ""}
-                  ${bookingBadge}
+                  ${!isVan ? bookingBadge : ""}
                   <a href="${buildGoogleStepUrl(step.city, "maps")}" target="_blank" rel="noopener noreferrer" data-stop-card-toggle class="px-1.5 py-0.5 rounded surface-alt hover:opacity-80">Maps</a>
                   <a href="${buildGoogleStepUrl(step.city, "satellite")}" target="_blank" rel="noopener noreferrer" data-stop-card-toggle class="px-1.5 py-0.5 rounded surface-alt hover:opacity-80">Satellite</a>
                 </div>
@@ -1254,12 +1265,12 @@
                     <label class="block text-[10px] mb-1" style="color: var(--muted);">Référence / PNR</label>
                     <input type="text" data-field="bookingRef" data-step-id="${step.id}" value="${(step.bookingRef || "").replace(/"/g, "&quot;")}" class="input-base w-full rounded-lg px-2.5 py-1.5 text-xs" />
                   </div>
-                ` : ""}
-                <div class="sm:col-span-2">
-                  <label class="block text-[10px] mb-1" style="color: var(--muted);">Notes / Points d'intérêt</label>
-                  <textarea rows="2" data-field="notes" data-step-id="${step.id}" class="input-base w-full rounded-lg px-2.5 py-1.5 text-xs">${step.notes || step.poi || ""}</textarea>
-                </div>
-              </div>
+                ` : `
+                  <div>
+                    <label class="block text-[10px] mb-1 text-emerald-400">Spot (bivouac / aire)</label>
+                    <input type="text" data-field="spot" data-step-id="${step.id}" value="${(step.spot || "").replace(/"/g, "&quot;")}" placeholder="Ex: Park4Night, aire côtière..." class="input-base w-full rounded-lg px-2.5 py-1.5 text-xs" />
+                  </div>
+                `}
             ` : ""}
           `;
           container.appendChild(card);
@@ -1630,6 +1641,7 @@
           transportHours: Math.max(0, Number(document.getElementById("newStepTransportHours").value) || 0),
           departureTime: isFlightMode(transportMode) ? (document.getElementById("newStepDepartureTime").value || "18:00") : "",
           hotel: isVan ? "" : document.getElementById("newStepHotel").value.trim(),
+          spot: isVan ? document.getElementById("newStepSpot").value.trim() : "",
           bookingStatus: isVan ? "none" : document.getElementById("newStepBookingStatus").value,
           bookingRef: isVan ? "" : document.getElementById("newStepBookingRef").value.trim(),
           poi: poiText,
