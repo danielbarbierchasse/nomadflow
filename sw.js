@@ -1,4 +1,4 @@
-const CACHE_NAME = "nomadflow-pwa-v10";
+const CACHE_NAME = "nomadflow-pwa-v11";
 self.addEventListener("install", (e) => {
   e.waitUntil(self.skipWaiting());
 });
