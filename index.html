@@ -47,6 +47,13 @@
       background: var(--card-alt);
       border: 1px solid var(--border);
     }
+    .hero-banner {
+      background:
+        radial-gradient(circle at 12% 18%, rgba(244, 63, 94, 0.16), transparent 48%),
+        radial-gradient(circle at 88% 20%, rgba(14, 165, 233, 0.14), transparent 45%),
+        var(--card);
+      border: 1px solid var(--border);
+    }
     .input-base {
       background: var(--card-alt);
       border: 1px solid var(--border);
@@ -98,6 +105,9 @@
             <span id="themeToggleIcon">☀️</span>
             <span id="themeToggleLabel">Mode jour</span>
           </button>
+          <button id="supabaseModalBtn" type="button" class="w-full px-3 py-2 rounded-xl text-xs font-medium hover:bg-white/10 transition flex items-center gap-2 text-left">
+            ☁️ Supabase
+          </button>
         </div>
       </div>
 
@@ -114,37 +124,41 @@
         </div>
       </div>
 
-      <!-- Barre d'actions : grille 3 colonnes sur mobile, 1 ligne sur desktop -->
-      <div class="grid grid-cols-3 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 items-center">
-        <button id="toggleAddFormBtn" type="button" class="px-2 py-2 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 transition text-center whitespace-nowrap">
-          + Étape
+      <!-- Barre d'actions : grille 2 colonnes sur mobile, 1 ligne sur desktop -->
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 items-center pr-24 sm:pr-0">
+        <button id="homeViewBtn" type="button" class="surface-alt px-2 py-2 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-medium hover:opacity-90 transition text-center whitespace-nowrap">
+          🏠 Accueil
         </button>
         <button id="scrollToMapBtn" type="button" class="surface-alt px-2 py-2 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-medium hover:opacity-90 transition text-center whitespace-nowrap lg:hidden">
           🗺️ Carte
         </button>
-        <button id="homeViewBtn" type="button" class="surface-alt px-2 py-2 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-medium hover:opacity-90 transition text-center whitespace-nowrap">
-          🏠 Accueil
-        </button>
       </div>
+      <button id="toggleAddFormBtn" type="button" class="absolute bottom-3.5 right-3.5 sm:bottom-5 sm:right-5 px-3 py-2 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 transition text-center whitespace-nowrap shadow-md">
+        + Étape
+      </button>
     </header>
 
     <!-- VUE ACCUEIL : MES VOYAGES -->
-    <section id="homeView" class="space-y-4">
-      <div id="homeTripsCard" class="surface rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 relative">
-        <div class="flex items-start gap-3 pr-9 sm:pr-0">
-          <div class="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center text-xl shrink-0">🧭</div>
-          <div>
-            <h2 class="text-base sm:text-lg font-bold">Mes voyages</h2>
-            <p class="text-xs sm:text-sm" style="color: var(--muted);">Choisis un voyage pour ouvrir son itinéraire, ou crée un nouveau voyage.</p>
+    <section id="homeView" class="space-y-6 sm:space-y-8">
+      <div id="homeTripsCard" class="hero-banner rounded-3xl p-5 sm:p-7 shadow-lg relative overflow-hidden">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div class="pr-10 sm:pr-0">
+            <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full surface-alt mb-2.5" style="color: var(--muted);">
+              <span>🧭</span>
+              <span>Carnet d'itinéraires</span>
+            </div>
+            <h2 class="text-base sm:text-lg font-bold tracking-tight">Mes voyages</h2>
+          </div>
+          <div class="flex items-center gap-2 self-start sm:self-center">
+            <button id="newTripBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600 transition whitespace-nowrap">
+              + Nouveau voyage
+            </button>
+            <div id="homeSettingsSlot" class="flex items-center"></div>
           </div>
         </div>
-        <div id="homeSettingsSlot" class="absolute top-3.5 right-3.5 sm:static sm:order-last"></div>
-        <button id="newTripBtn" type="button" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-rose-500 hover:bg-rose-600 transition w-full sm:w-auto">
-          + Nouveau voyage
-        </button>
       </div>
 
-      <div id="tripsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      <div id="tripsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
     </section>
 
     <!-- VUE ITINÉRAIRE -->
@@ -338,6 +352,47 @@
     </div>
   </div>
 
+  <!-- MODALE SUPABASE -->
+  <div id="supabaseModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="surface rounded-2xl p-5 w-full max-w-md space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold">☁️ Supabase</h3>
+        <button id="closeSupabaseModalBtn" type="button" class="text-xs px-2 py-1 rounded-lg surface-alt">✕</button>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">URL du projet</label>
+          <input id="sbUrlInput" type="url" placeholder="https://xxxx.supabase.co" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Clé publique (anon key)</label>
+          <input id="sbAnonKeyInput" type="password" placeholder="eyJ..." class="input-base w-full rounded-lg px-3 py-2 text-xs" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Table</label>
+            <input id="sbTableInput" type="text" value="trips" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">ID du voyage</label>
+            <input id="sbTripIdInput" type="text" placeholder="sri-lanka-2027" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-wrap justify-between gap-2 pt-1">
+        <div class="flex gap-2">
+          <button id="sbPullBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold surface-alt hover:opacity-90">
+            ⬇️ Charger
+          </button>
+          <button id="sbPushBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-white bg-rose-500 hover:bg-rose-600">
+            ⬆️ Envoyer
+          </button>
+        </div>
+        <button id="sbSaveConfigBtn" type="button" class="px-3 py-2 rounded-xl text-xs surface-alt">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
   <!-- NOTIFICATION DISCRÈTE -->
   <div id="toast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-semibold text-white bg-slate-900 border border-slate-700 shadow-lg"></div>
 
@@ -446,6 +501,107 @@
       let pendingDeleteAction = null;
       let activeMapMode = "mymaps";
       let isMapExpanded = false;
+      const SUPABASE_CONFIG_KEY = "nomadflow_supabase_config_v1";
+
+      function loadSupabaseConfig() {
+        try {
+          const raw = localStorage.getItem(SUPABASE_CONFIG_KEY);
+          const parsed = raw ? JSON.parse(raw) : {};
+          return {
+            url: (parsed.url || "").trim(),
+            anonKey: (parsed.anonKey || "").trim(),
+            table: (parsed.table || "trips").trim() || "trips"
+          };
+        } catch (e) {
+          return { url: "", anonKey: "", table: "trips" };
+        }
+      }
+
+      function saveSupabaseConfig(cfg) {
+        localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify(cfg));
+      }
+
+      function getSupabaseConfigFromModal() {
+        const current = loadSupabaseConfig();
+        const cfg = {
+          url: (document.getElementById("sbUrlInput").value || "").trim().replace(/\/+$/, ""),
+          anonKey: (document.getElementById("sbAnonKeyInput").value || "").trim(),
+          table: (document.getElementById("sbTableInput").value || "trips").trim() || "trips"
+        };
+        const trip = getActiveTrip();
+        const tripId = (document.getElementById("sbTripIdInput").value || "").trim() || trip?.supabaseTripId || trip?.id || "";
+        if (trip && tripId) trip.supabaseTripId = tripId;
+        saveSupabaseConfig(cfg);
+        saveLibrary();
+        return { ...cfg, tripId, current };
+      }
+
+      async function pushTripToSupabase() {
+        const trip = getActiveTrip();
+        if (!trip) return;
+        const { url, anonKey, table, tripId } = getSupabaseConfigFromModal();
+        if (!url || !anonKey || !tripId) {
+          showToast("Renseigne URL, clé anon et ID du voyage");
+          return;
+        }
+        const payload = {
+          id: tripId,
+          title: trip.title,
+          updated_at: new Date().toISOString(),
+          data: { ...trip, id: tripId, supabaseTripId: tripId }
+        };
+        const res = await fetch(`${url}/rest/v1/${encodeURIComponent(table)}?on_conflict=id`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            Prefer: "resolution=merge-duplicates,return=representation"
+          },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        trip.updatedAt = Date.now();
+        saveLibrary();
+        showToast("Voyage envoyé sur Supabase !");
+      }
+
+      async function pullTripFromSupabase() {
+        const { url, anonKey, table, tripId } = getSupabaseConfigFromModal();
+        if (!url || !anonKey || !tripId) {
+          showToast("Renseigne URL, clé anon et ID du voyage");
+          return;
+        }
+        const endpoint = `${url}/rest/v1/${encodeURIComponent(table)}?id=eq.${encodeURIComponent(tripId)}&select=*`;
+        const res = await fetch(endpoint, {
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`
+          }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rows = await res.json();
+        const row = Array.isArray(rows) ? rows[0] : null;
+        const remoteTrip = row?.data && typeof row.data === "object" ? row.data : row;
+        if (!remoteTrip || !Array.isArray(remoteTrip.steps)) {
+          showToast("Aucun voyage trouvé sur Supabase");
+          return;
+        }
+        const normalized = {
+          ...remoteTrip,
+          id: remoteTrip.id || tripId,
+          supabaseTripId: tripId,
+          title: remoteTrip.title || row.title || tripId,
+          updatedAt: Date.now()
+        };
+        const idx = library.trips.findIndex((t) => t.id === normalized.id || t.supabaseTripId === tripId);
+        if (idx >= 0) library.trips[idx] = normalized;
+        else library.trips.unshift(normalized);
+        library.activeTripId = normalized.id;
+        saveLibrary();
+        setViewMode(false);
+        showToast("Voyage chargé depuis Supabase !");
+      }
 
       function getActiveTrip() {
         if (!Array.isArray(library.trips) || library.trips.length === 0) return null;
@@ -723,33 +879,33 @@
           const color = getColorMeta(trip.color);
           const isActive = trip.id === library.activeTripId;
           const card = document.createElement("div");
-          card.className = "rounded-2xl p-4 cursor-pointer transition hover:scale-[1.01] flex flex-col justify-between gap-3";
+          card.className = "rounded-xl p-3 cursor-pointer transition hover:scale-[1.01] flex flex-col justify-between gap-2";
           card.style.cssText = `background: ${color.bg}; border: 1.5px solid ${color.border};`;
           card.dataset.openTrip = trip.id;
           card.innerHTML = `
             <div class="flex items-start justify-between gap-2">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0" style="background: rgba(15,23,42,0.35);">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-lg flex items-center justify-center text-base shrink-0" style="background: rgba(15,23,42,0.35);">
                   ${trip.icon || "✈️"}
                 </div>
                 <div class="min-w-0">
-                  <div class="font-bold text-sm truncate">${trip.title}</div>
-                  <div class="text-[11px]" style="color: var(--muted);">
+                  <div class="font-bold text-xs sm:text-sm truncate">${trip.title}</div>
+                  <div class="text-[10px]" style="color: var(--muted);">
                     ${formatDateFR(metrics.startDate)} → ${formatDateFR(metrics.endDate)}
                   </div>
                 </div>
               </div>
-              ${isActive ? `<span class="text-[10px] px-2 py-0.5 rounded-full font-semibold text-white shrink-0" style="background:${color.badge};">Actif</span>` : ""}
+              ${isActive ? `<span class="text-[9px] px-1.5 py-0.5 rounded-full font-semibold text-white shrink-0" style="background:${color.badge};">Actif</span>` : ""}
             </div>
-            <div class="flex flex-wrap gap-1.5 text-[11px]">
-              <span class="px-2 py-0.5 rounded-full surface-alt">${trip.steps.length} étape(s)</span>
-              <span class="px-2 py-0.5 rounded-full surface-alt">${metrics.totalNights} nuit(s)</span>
+            <div class="flex flex-wrap gap-1 text-[10px]">
+              <span class="px-1.5 py-0.5 rounded-full surface-alt">${trip.steps.length} étape(s)</span>
+              <span class="px-1.5 py-0.5 rounded-full surface-alt">${metrics.totalNights} nuit(s)</span>
             </div>
-            <div class="flex items-center justify-between pt-1">
-              <span class="text-[11px] opacity-80">Ouvrir l'itinéraire</span>
-              <div class="flex items-center gap-1.5">
-                <button type="button" data-action="edit-trip" data-trip-id="${trip.id}" class="w-7 h-7 rounded-full surface-alt flex items-center justify-center text-xs hover:opacity-100" title="Modifier le voyage">✏️</button>
-                <button type="button" data-action="delete-trip" data-trip-id="${trip.id}" class="w-7 h-7 rounded-full surface-alt flex items-center justify-center text-xs text-rose-400 hover:bg-rose-500/20" title="Supprimer le voyage">✕</button>
+            <div class="flex items-center justify-between pt-0.5">
+              <span class="text-[10px] opacity-80">Ouvrir</span>
+              <div class="flex items-center gap-1">
+                <button type="button" data-action="edit-trip" data-trip-id="${trip.id}" class="w-6 h-6 rounded-full surface-alt flex items-center justify-center text-[11px] hover:opacity-100" title="Modifier le voyage">✏️</button>
+                <button type="button" data-action="delete-trip" data-trip-id="${trip.id}" class="w-6 h-6 rounded-full surface-alt flex items-center justify-center text-[11px] text-rose-400 hover:bg-rose-500/20" title="Supprimer le voyage">✕</button>
               </div>
             </div>
           `;
@@ -968,6 +1124,44 @@
         saveLibrary();
         closeSettingsMenu();
         showToast("Sauvegarde locale mise à jour");
+      });
+
+      const supabaseModal = document.getElementById("supabaseModal");
+      document.getElementById("supabaseModalBtn").addEventListener("click", () => {
+        closeSettingsMenu();
+        const cfg = loadSupabaseConfig();
+        const trip = getActiveTrip();
+        document.getElementById("sbUrlInput").value = cfg.url;
+        document.getElementById("sbAnonKeyInput").value = cfg.anonKey;
+        document.getElementById("sbTableInput").value = cfg.table;
+        document.getElementById("sbTripIdInput").value = trip?.supabaseTripId || trip?.id || "";
+        supabaseModal.classList.remove("hidden");
+      });
+      document.getElementById("closeSupabaseModalBtn").addEventListener("click", () => {
+        supabaseModal.classList.add("hidden");
+      });
+      document.getElementById("sbSaveConfigBtn").addEventListener("click", () => {
+        getSupabaseConfigFromModal();
+        supabaseModal.classList.add("hidden");
+        showToast("Configuration Supabase enregistrée");
+      });
+      document.getElementById("sbPushBtn").addEventListener("click", async () => {
+        try {
+          await pushTripToSupabase();
+          supabaseModal.classList.add("hidden");
+        } catch (err) {
+          console.error(err);
+          showToast("Erreur envoi Supabase");
+        }
+      });
+      document.getElementById("sbPullBtn").addEventListener("click", async () => {
+        try {
+          await pullTripFromSupabase();
+          supabaseModal.classList.add("hidden");
+        } catch (err) {
+          console.error(err);
+          showToast("Erreur chargement Supabase");
+        }
       });
 
       document.getElementById("exportJsonBtn").addEventListener("click", () => {
