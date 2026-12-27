@@ -113,7 +113,7 @@
           <div class="flex items-center gap-2">
             <h1 id="headerTitle" class="text-base sm:text-xl font-bold truncate">NomadFlow</h1>
             <button id="editCurrentTripHeaderBtn" type="button" class="text-xs opacity-70 hover:opacity-100 p-1 rounded-lg hover:bg-white/10" title="Modifier le voyage">✏️</button>
-            <span data-app-version-badge class="px-2 py-0.5 rounded-full text-[10px] font-semibold surface-alt shrink-0" style="color: var(--muted);" title="Version de l'application">V8</span>
+            <span data-app-version-badge class="px-2 py-0.5 rounded-full text-[10px] font-semibold surface-alt shrink-0" style="color: var(--muted);" title="Version détectée via le Service Worker">—</span>
           </div>
           <p id="syncStatusText" class="text-[11px] sm:text-xs truncate" style="color: var(--muted);">Stockage local prêt • Hors ligne disponible</p>
         </div>
@@ -140,7 +140,7 @@
             <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full surface-alt mb-2.5" style="color: var(--muted);">
               <span>🧭</span>
               <span>Carnet d'itinéraires</span>
-              <span data-app-version-badge class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400">V8</span>
+              <span data-app-version-badge class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400">—</span>
             </div>
             <h2 class="text-base sm:text-lg font-bold tracking-tight">Mes voyages</h2>
           </div>
@@ -452,41 +452,48 @@
 
       function showToast(msg) {
         const el = document.getElementById("toast");
+        if (!el) return;
         el.textContent = msg;
         el.classList.remove("hidden");
-        clearTimeout(showToast._t);
-        showToast._t = setTimeout(() => el.classList.add("hidden"), 2200);
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.add("hidden"), 2400);
       }
 
-      function syncAppVersionBadges(versionLabel = APP_VERSION) {
-        const clean = String(versionLabel || APP_VERSION).trim() || APP_VERSION;
+      function syncAppVersionBadges(versionLabel = "") {
+        const clean = String(versionLabel || "").trim();
         document.querySelectorAll("[data-app-version-badge]").forEach((el) => {
-          el.textContent = clean;
+          el.textContent = clean || "—";
+          if (clean) {
+            el.setAttribute("title", `Version détectée : ${clean}`);
+          }
         });
       }
 
       async function detectServiceWorkerVersion() {
-        syncAppVersionBadges(APP_VERSION);
+        syncAppVersionBadges("");
         if (!("serviceWorker" in navigator)) return;
         try {
-          const reg = await navigator.serviceWorker.getRegistration();
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          const reg =
+            registrations.find((r) => r.active || r.waiting || r.installing) ||
+            (await navigator.serviceWorker.getRegistration());
           const swUrl = reg?.active?.scriptURL || reg?.waiting?.scriptURL || reg?.installing?.scriptURL;
           if (!swUrl) return;
-          const res = await fetch(swUrl, { cache: "no-store" });
+          const sep = swUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${swUrl}${sep}v=${Date.now()}`, { cache: "no-store" });
           if (!res.ok) return;
           const text = await res.text();
-          // Cherche un marqueur de version type V8, v9, CACHE_NAME = 'nomadflow-v8'
+          // Cherche un marqueur de version type V10, v10.2, CACHE_NAME = 'nomadflow-v10', APP_VERSION = 'V10'
           const match =
-            text.match(/\b(V\d+(?:\.\d+)?)\b/) ||
-            text.match(/nomadflow[-_]?v(\d+(?:\.\d+)?)/i) ||
-            text.match(/version\s*[:=]\s*['"]?v?(\d+(?:\.\d+)?)['"]?/i);
+            text.match(/(?:APP_VERSION|VERSION|CACHE_NAME|CACHE_VERSION|SW_VERSION)\s*[:=]\s*['"`][^'"`]*?v?(\d+(?:\.\d+)?)/i) ||
+            text.match(/\b(v\d+(?:\.\d+)?)\b/i);
           if (match) {
             const raw = match[1];
             const formatted = /^v/i.test(raw) ? raw.toUpperCase() : `V${raw}`;
             syncAppVersionBadges(formatted);
           }
         } catch (err) {
-          // En aperçu local ou hors SW, on garde APP_VERSION sans erreur
+          // En aperçu local ou hors SW, on laisse le badge neutre sans erreur
         }
       }
 
@@ -999,36 +1006,51 @@
           };
         });
 
-        const estimatedEndDate = computedSteps.length > 0 ? cursorDate : startDate;
-        const endDate = trip?.endDate || estimatedEndDate;
-        const tripNights = diffDaysIso(startDate, endDate);
-        return { startDate, endDate, estimatedEndDate, tripNights, totalNights, computedSteps };
+        const tripNights = trip?.endDate ? diffDaysIso(startDate, trip.endDate) : totalNights;
+        const endDate = trip?.endDate || addDaysIso(startDate, totalNights);
+
+        return {
+          startDate,
+          endDate,
+          totalNights,
+          tripNights,
+          computedSteps
+        };
       }
 
-      function normalizeMyMapsEmbedUrl(rawUrl) {
-        const val = (rawUrl || "").trim();
-        if (!val) return "";
-        const srcMatch = val.match(/src=["']([^"']+)["']/i);
-        const url = srcMatch ? srcMatch[1] : val;
-        try {
-          const parsed = new URL(url);
-          if (parsed.pathname.includes("/maps/d/embed")) return parsed.toString();
-          if (parsed.pathname.includes("/maps/d/edit") || parsed.pathname.includes("/maps/d/viewer")) {
-            const mid = parsed.searchParams.get("mid");
-            if (mid) return `https://www.google.com/maps/d/embed?mid=${encodeURIComponent(mid)}`;
+      function normalizeRouteCities(cities) {
+        const result = [];
+        (cities || []).forEach((raw) => {
+          const text = String(raw || "").trim();
+          if (!text) return;
+          // Découpe les trajets type "Paris → Colombo" en points distincts pour ne pas perdre une étape
+          const parts = text
+            .split(/\s*(?:→|->|=>|➔|➜)\s*/g)
+            .map((p) => p.trim())
+            .filter(Boolean);
+          if (parts.length > 1) {
+            parts.forEach((p) => {
+              if (result[result.length - 1] !== p) result.push(p);
+            });
+          } else if (result[result.length - 1] !== text) {
+            result.push(text);
           }
-          return parsed.toString();
-        } catch (e) {
-          return "";
-        }
+        });
+        return result;
       }
 
       function buildGoogleMapsUrl(cities, layer) {
-        const clean = (cities || []).map((c) => (c || "").trim()).filter(Boolean);
+        const clean = normalizeRouteCities(cities);
         if (clean.length === 0) {
           return layer === "satellite"
             ? "https://www.google.com/maps/@?api=1&map_action=map&basemap=satellite"
             : "https://www.google.com/maps";
+        }
+        if (clean.length === 1) {
+          const q = encodeURIComponent(clean[0]);
+          return layer === "satellite"
+            ? `https://www.google.com/maps/search/?api=1&query=${q}&basemap=satellite`
+            : `https://www.google.com/maps/search/?api=1&query=${q}`;
         }
         const origin = encodeURIComponent(clean[0]);
         const destination = encodeURIComponent(clean[clean.length - 1]);
@@ -1037,10 +1059,21 @@
       }
 
       function buildGoogleEmbedUrl(cities, layer) {
-        const clean = (cities || []).map((c) => (c || "").trim()).filter(Boolean);
-        const query = clean.length > 0 ? clean.join(" to ") : "France";
+        const clean = normalizeRouteCities(cities);
         const maptype = layer === "satellite" ? "k" : "m";
-        return `https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=${maptype}&output=embed`;
+        if (clean.length === 0) {
+          return `https://maps.google.com/maps?q=France&t=${maptype}&output=embed`;
+        }
+        if (clean.length === 1) {
+          return `https://maps.google.com/maps?q=${encodeURIComponent(clean[0])}&t=${maptype}&output=embed`;
+        }
+        // Format saddr / daddr avec "+to:" pour conserver les étapes intermédiaires dans l'embed
+        const saddr = encodeURIComponent(clean[0]);
+        const daddr = clean
+          .slice(1)
+          .map((c) => encodeURIComponent(c))
+          .join("+to:");
+        return `https://maps.google.com/maps?saddr=${saddr}&daddr=${daddr}&t=${maptype}&output=embed`;
       }
 
       function buildGoogleStepUrl(city, mode) {
@@ -1049,6 +1082,33 @@
           return `https://www.google.com/maps/search/?api=1&query=${q}&basemap=satellite`;
         }
         return `https://www.google.com/maps/search/?api=1&query=${q}`;
+      }
+
+      function normalizeMyMapsEmbedUrl(rawUrl) {
+        const trimmed = String(rawUrl || "").trim();
+        if (!trimmed) return "";
+        try {
+          const url = new URL(trimmed);
+          const host = url.hostname.toLowerCase();
+          if (host.includes("google.") && url.pathname.includes("/maps/d/")) {
+            const mid = url.searchParams.get("mid");
+            if (url.pathname.includes("/embed") || url.pathname.includes("/u/0/embed")) {
+              return url.toString();
+            }
+            if (mid) {
+              return `https://www.google.com/maps/d/embed?mid=${encodeURIComponent(mid)}`;
+            }
+          }
+          if (/^https?:\/\//i.test(trimmed)) {
+            return trimmed;
+          }
+        } catch (e) {
+          const iframeMatch = trimmed.match(/src=["']([^"']+)["']/i);
+          if (iframeMatch && iframeMatch[1]) {
+            return normalizeMyMapsEmbedUrl(iframeMatch[1]);
+          }
+        }
+        return "";
       }
 
       function syncMapTabsUi() {
