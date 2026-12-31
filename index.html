@@ -113,7 +113,6 @@
           <div class="flex items-center gap-2">
             <h1 id="headerTitle" class="text-base sm:text-xl font-bold truncate">NomadFlow</h1>
             <button id="editCurrentTripHeaderBtn" type="button" class="text-xs opacity-70 hover:opacity-100 p-1 rounded-lg hover:bg-white/10" title="Modifier le voyage">✏️</button>
-            <span data-app-version-badge class="px-2 py-0.5 rounded-full text-[10px] font-semibold surface-alt shrink-0" style="color: var(--muted);" title="Version détectée via le Service Worker">—</span>
           </div>
           <p id="syncStatusText" class="text-[11px] sm:text-xs truncate" style="color: var(--muted);">Stockage local prêt • Hors ligne disponible</p>
         </div>
@@ -122,6 +121,12 @@
       <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2 items-center pr-24 sm:pr-0">
         <button id="homeViewBtn" type="button" class="surface-alt px-2 py-2 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-medium hover:opacity-90 transition text-center whitespace-nowrap">
           🏠 Accueil
+        </button>
+        <a id="polarstepsHeaderLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden surface-alt px-2 py-2 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-medium hover:opacity-90 transition text-center whitespace-nowrap text-sky-400">
+          👣 Polarsteps
+        </a>
+        <button id="toggleArchiveBtn" type="button" class="surface-alt px-2 py-2 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-medium hover:opacity-90 transition text-center whitespace-nowrap text-amber-400">
+          📦 Résumé
         </button>
         <button id="scrollToMapBtn" type="button" class="surface-alt px-2 py-2 sm:px-3 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-medium hover:opacity-90 transition text-center whitespace-nowrap lg:hidden">
           🗺️ Carte
@@ -140,7 +145,6 @@
             <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full surface-alt mb-2.5" style="color: var(--muted);">
               <span>🧭</span>
               <span>Carnet d'itinéraires</span>
-              <span data-app-version-badge class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400">—</span>
             </div>
             <h2 class="text-base sm:text-lg font-bold tracking-tight">Mes voyages</h2>
           </div>
@@ -161,7 +165,9 @@
 
     <!-- VUE ITINÉRAIRE -->
     <section id="tripView" class="hidden space-y-4">
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div id="archiveSummaryView" class="hidden space-y-4"></div>
+
+      <div id="activeTripMetrics" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div class="surface rounded-xl p-3">
           <div class="text-[10px] uppercase tracking-wide font-semibold" style="color: var(--muted);">Départ</div>
           <input id="tripStartDateInput" type="date" class="input-base mt-1 w-full rounded-lg px-2 py-1 text-xs font-semibold" />
@@ -252,7 +258,7 @@
         </form>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div id="activeTripContent" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div class="lg:col-span-7 space-y-2" id="stepsListContainer"></div>
         <div id="mapSection" class="lg:col-span-5 surface rounded-2xl p-3 lg:sticky lg:top-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -308,6 +314,10 @@
         <div>
           <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Titre</label>
           <input id="editTripTitleInput" type="text" class="input-base w-full rounded-lg px-3 py-2 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium mb-1" style="color: var(--muted);">Lien Polarsteps</label>
+          <input id="editTripPolarstepsInput" type="url" placeholder="https://www.polarsteps.com/..." class="input-base w-full rounded-lg px-3 py-2 text-xs" />
         </div>
         <div>
           <label class="block text-[11px] font-medium mb-1.5" style="color: var(--muted);">Couleur</label>
@@ -409,7 +419,6 @@
 
   <script>
     (() => {
-      const APP_VERSION = "V11";
       const STORAGE_KEY = "nomadflow_library_v2";
       const SUPABASE_CONFIG_KEY = "nomadflow_supabase_config_v1";
       const COLORS = [
@@ -454,43 +463,6 @@
         el._t = setTimeout(() => el.classList.add("hidden"), 2400);
       }
 
-      function syncAppVersionBadges(versionLabel = "") {
-        const clean = String(versionLabel || "").trim();
-        document.querySelectorAll("[data-app-version-badge]").forEach((el) => {
-          el.textContent = clean || "—";
-          if (clean) {
-            el.setAttribute("title", `Version détectée : ${clean}`);
-          }
-        });
-      }
-
-      async function detectServiceWorkerVersion() {
-        syncAppVersionBadges(APP_VERSION);
-        if (!("serviceWorker" in navigator)) return;
-        try {
-          const registrations = await navigator.serviceWorker.getRegistrations();
-          const reg =
-            registrations.find((r) => r.active || r.waiting || r.installing) ||
-            (await navigator.serviceWorker.getRegistration());
-          const swUrl = reg?.active?.scriptURL || reg?.waiting?.scriptURL || reg?.installing?.scriptURL;
-          if (!swUrl) return;
-          const sep = swUrl.includes("?") ? "&" : "?";
-          const res = await fetch(`${swUrl}${sep}v=${Date.now()}`, { cache: "no-store" });
-          if (!res.ok) return;
-          const text = await res.text();
-          const match =
-            text.match(/(?:APP_VERSION|VERSION|CACHE_NAME|CACHE_VERSION|SW_VERSION)\s*[:=]\s*['"`][^'"`]*?v?(\d+(?:\.\d+)?)/i) ||
-            text.match(/\b(v\d+(?:\.\d+)?)\b/i);
-          if (match) {
-            const raw = match[1];
-            const formatted = /^v/i.test(raw) ? raw.toUpperCase() : `V${raw}`;
-            syncAppVersionBadges(formatted);
-          }
-        } catch (err) {
-          // En aperçu local ou hors SW, on laisse le badge neutre sans erreur
-        }
-      }
-
       function createDefaultTrip() {
         return {
           id: "trip-sri-lanka",
@@ -498,6 +470,7 @@
           color: "emerald",
           icon: "✈️",
           startDate: "2027-02-09",
+          polarstepsUrl: "https://www.polarsteps.com/DanielBarbier/28769377-sri-lanka?s=70c4a44d-8d5b-49be-a88c-f43dff69cd01&referral=true",
           updatedAt: Date.now(),
           steps: [
             {
@@ -642,9 +615,12 @@
           color: rawTrip.color || "sky",
           icon: rawTrip.icon || "🗺️",
           vanMode: Boolean(rawTrip.vanMode ?? rawTrip.van_mode ?? false),
+          isArchived: Boolean(rawTrip.isArchived ?? rawTrip.is_archived ?? false),
+          finalBudget: rawTrip.finalBudget ?? rawTrip.final_budget ?? "",
           startDate: rawTrip.startDate || rawTrip.start_date || new Date().toISOString().slice(0, 10),
           endDate: rawTrip.endDate || rawTrip.end_date || "",
           myMapsUrl: rawTrip.myMapsUrl || rawTrip.my_maps_url || "",
+          polarstepsUrl: rawTrip.polarstepsUrl || rawTrip.polarsteps_url || "",
           updatedAt: Date.now(),
           steps
         };
@@ -1205,26 +1181,169 @@
             <div class="flex flex-wrap gap-1 text-[10px]">
               <span class="px-1.5 py-0.5 rounded-full surface-alt">${trip.steps.length} étape(s)</span>
               <span class="px-1.5 py-0.5 rounded-full surface-alt">${metrics.totalNights} nuit(s)</span>
+              ${trip.isArchived ? `<span class="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-semibold">📦 Archive</span>` : ""}
               ${trip.vanMode ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold">🚐 Fourgon</span>` : ""}
             </div>
-            <div class="flex items-center justify-between pt-0.5">
-              <span class="text-[10px] opacity-80">Ouvrir</span>
-              <div class="flex items-center gap-1">
-                <button type="button" data-action="edit-trip" data-trip-id="${trip.id}" class="w-6 h-6 rounded-full surface-alt flex items-center justify-center text-[11px] hover:opacity-100" title="Modifier le voyage">✏️</button>
-                <button type="button" data-action="delete-trip" data-trip-id="${trip.id}" class="w-6 h-6 rounded-full surface-alt flex items-center justify-center text-[11px] text-rose-400 hover:bg-rose-500/20" title="Supprimer le voyage">✕</button>
-              </div>
+            <div class="flex items-center justify-end gap-1.5 pt-1">
+              <button type="button" data-action="edit-trip" data-trip-id="${trip.id}" class="text-[11px] px-2 py-1 rounded-lg surface-alt hover:opacity-80" title="Modifier">✏️</button>
+              <button type="button" data-action="delete-trip" data-trip-id="${trip.id}" class="text-[11px] px-2 py-1 rounded-lg surface-alt text-rose-400 hover:bg-rose-500/20" title="Supprimer">🗑️</button>
             </div>
           `;
           grid.appendChild(card);
         });
       }
 
+      function renderArchiveSummary(trip, metrics) {
+        const container = document.getElementById("archiveSummaryView");
+        if (!container) return;
+        const color = getColorMeta(trip.color);
+        const myMapsUrl = (trip.myMapsUrl || "").trim();
+        const polarstepsUrl = (trip.polarstepsUrl || "").trim();
+
+        container.innerHTML = `
+          <div class="surface rounded-3xl p-5 sm:p-7 space-y-5 shadow-lg" style="border-color: ${color.border};">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-4" style="border-color: var(--border);">
+              <div class="space-y-1.5">
+                <div class="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400">
+                  <span>📦</span>
+                  <span>Résumé / Archive</span>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-bold flex items-center gap-2">
+                  <span>${escapeHtml(trip.icon || "✈️")}</span>
+                  <span>${escapeHtml(trip.title)}</span>
+                </h2>
+                <p class="text-xs sm:text-sm" style="color: var(--muted);">
+                  <b>${formatDateFR(metrics.startDate)} → ${formatDateFR(metrics.endDate)}</b> • ${trip.steps.length} étape(s) • ${metrics.totalNights} nuit(s)
+                </p>
+              </div>
+              <div class="surface-alt rounded-2xl p-3.5 sm:min-w-[200px] space-y-1.5">
+                <label for="archiveFinalBudgetInput" class="block text-[10px] font-semibold uppercase tracking-wider" style="color: var(--muted);">Budget final (€)</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="archiveFinalBudgetInput" type="number" min="0" step="1" placeholder="Ex: 1850" value="${escapeHtml(trip.finalBudget ?? "")}" class="input-base w-full rounded-xl px-3 py-2 text-sm font-bold" />
+                  <span class="text-sm font-bold">€</span>
+                </div>
+              </div>
+            </div>
+
+            ${(myMapsUrl || polarstepsUrl) ? `
+              <div class="flex flex-wrap gap-2">
+                ${polarstepsUrl ? `<a href="${escapeHtml(polarstepsUrl)}" target="_blank" rel="noopener noreferrer" class="surface-alt px-3.5 py-2 rounded-xl text-xs font-semibold text-sky-400 hover:opacity-90 transition inline-flex items-center gap-1.5">👣 Ouvrir Polarsteps</a>` : ""}
+                ${myMapsUrl ? `<a href="${escapeHtml(myMapsUrl)}" target="_blank" rel="noopener noreferrer" class="surface-alt px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-400 hover:opacity-90 transition inline-flex items-center gap-1.5">🗺️ Ouvrir ma carte My Maps</a>` : ""}
+              </div>
+            ` : ""}
+
+            <div class="space-y-2.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider" style="color: var(--muted);">Étapes parcourues</h3>
+              ${metrics.computedSteps.length === 0 ? `
+                <p class="text-xs" style="color: var(--muted);">Aucune étape enregistrée pour ce voyage.</p>
+              ` : `
+                <ol class="space-y-2">
+                  ${metrics.computedSteps.map((step, idx) => {
+                    const place = (step.spot || step.hotel || "").trim();
+                    const durationText = (step.nights || 0) > 0 ? `${step.nights} nuit${step.nights > 1 ? "s" : ""}` : formatDateFR(step.arrivalDate);
+                    return `
+                      <li class="surface-alt rounded-2xl p-3 sm:p-3.5 flex items-start gap-3">
+                        <span class="w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 text-white" style="background: ${color.badge};">${idx + 1}</span>
+                        <div class="min-w-0 flex-1 space-y-1">
+                          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span class="font-bold text-xs sm:text-sm">${escapeHtml(step.city)}</span>
+                            <span class="text-[11px]" style="color: var(--muted);">(${durationText})</span>
+                            ${place ? `<span class="text-[11px] italic" style="color: var(--muted);">• ${escapeHtml(place)}</span>` : ""}
+                          </div>
+                        </div>
+                      </li>
+                    `;
+                  }).join("")}
+                </ol>
+              `}
+            </div>
+
+            <div class="pt-4 border-t flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" style="border-color: var(--border);">
+              <p class="text-[11px]" style="color: var(--muted);">
+                ${trip.isPurged
+                  ? "✅ Données techniques, points d'intérêt et notes supprimés définitivement. Les liens Polarsteps et My Maps sont conservés."
+                  : "Supprime définitivement les horaires, transports, réservations, points d'intérêt et notes pour alléger le voyage (conserve Polarsteps et My Maps)."}
+              </p>
+              ${trip.isPurged ? "" : `
+                <button id="purgeTripDataBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 transition whitespace-nowrap shrink-0">
+                  🗑️ Alléger définitivement
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+
+        const budgetInput = document.getElementById("archiveFinalBudgetInput");
+        if (budgetInput) {
+          budgetInput.addEventListener("change", (e) => {
+            trip.finalBudget = e.target.value.trim();
+            trip.updatedAt = Date.now();
+            saveLibrary();
+            showToast("Budget final enregistré");
+          });
+        }
+
+        const purgeBtn = document.getElementById("purgeTripDataBtn");
+        if (purgeBtn) {
+          purgeBtn.addEventListener("click", () => {
+            openConfirmDelete(
+              `Alléger définitivement « ${trip.title} » ? Les horaires, transports, réservations, points d'intérêt et notes seront supprimés. Les liens Polarsteps et My Maps seront conservés.`,
+              () => {
+                trip.steps = (trip.steps || []).map((s) => ({
+                  id: s.id,
+                  city: s.city,
+                  nights: Math.max(0, Number(s.nights) || 0),
+                  hotel: s.hotel || "",
+                  spot: s.spot || ""
+                }));
+                trip.isPurged = true;
+                trip.updatedAt = Date.now();
+                saveLibrary();
+                renderTrip();
+                showToast("Voyage allégé définitivement");
+              }
+            );
+          });
+        }
+      }
+
       function renderTrip() {
         const trip = getActiveTrip();
         if (!trip) return;
         const metrics = computeTripMetrics(trip);
+        const isArchived = Boolean(trip.isArchived);
+
         document.getElementById("headerTitle").textContent = trip.title;
         document.getElementById("headerIconBox").textContent = trip.icon || "✈️";
+        const psLink = document.getElementById("polarstepsHeaderLink");
+        if (psLink) {
+          const url = (trip.polarstepsUrl || "").trim();
+          psLink.href = url || "#";
+          psLink.classList.toggle("hidden", !url);
+        }
+
+        const archiveBtn = document.getElementById("toggleArchiveBtn");
+        if (archiveBtn) {
+          if (trip.isPurged) {
+            archiveBtn.classList.add("hidden");
+          } else {
+            archiveBtn.classList.remove("hidden");
+            archiveBtn.textContent = isArchived ? "✏️ Éditer" : "📦 Résumé";
+            archiveBtn.title = isArchived ? "Revenir au mode itinéraire complet" : "Passer en fiche résumé / archive";
+          }
+        }
+        document.getElementById("toggleAddFormBtn").classList.toggle("hidden", isArchived || Boolean(trip.isPurged));
+        document.getElementById("scrollToMapBtn").classList.toggle("hidden", isArchived || Boolean(trip.isPurged));
+        document.getElementById("activeTripMetrics").classList.toggle("hidden", isArchived || Boolean(trip.isPurged));
+        document.getElementById("activeTripContent").classList.toggle("hidden", isArchived || Boolean(trip.isPurged));
+        document.getElementById("archiveSummaryView").classList.toggle("hidden", !isArchived && !trip.isPurged);
+
+        if (isArchived || trip.isPurged) {
+          document.getElementById("addDrawer").classList.add("hidden");
+          renderArchiveSummary(trip, metrics);
+          return;
+        }
+
         document.getElementById("tripStartDateInput").value = metrics.startDate;
         document.getElementById("tripEndDateInput").value = metrics.endDate;
         document.getElementById("metricStepsCount").textContent = String(trip.steps.length);
@@ -1379,6 +1498,7 @@
         editingColor = trip.color || "rose";
         editingIcon = trip.icon || "✈️";
         document.getElementById("editTripTitleInput").value = trip.title;
+        document.getElementById("editTripPolarstepsInput").value = trip.polarstepsUrl || "";
         document.getElementById("editTripVanModeCheckbox").checked = Boolean(trip.vanMode);
 
         const colorBox = document.getElementById("editTripColorPalette");
@@ -1416,6 +1536,15 @@
       });
 
       document.getElementById("homeViewBtn").addEventListener("click", () => setViewMode(true));
+      document.getElementById("toggleArchiveBtn").addEventListener("click", () => {
+        const trip = getActiveTrip();
+        if (!trip || trip.isPurged) return;
+        trip.isArchived = !trip.isArchived;
+        trip.updatedAt = Date.now();
+        saveLibrary();
+        renderTrip();
+        showToast(trip.isArchived ? "Voyage passé en résumé / archive" : "Mode édition réactivé");
+      });
       document.getElementById("scrollToMapBtn").addEventListener("click", () => {
         if (isHomeView) setViewMode(false);
         const mapSection = document.getElementById("mapSection");
@@ -1856,6 +1985,7 @@
         const trip = library.trips.find((t) => t.id === editingTripId);
         if (trip) {
           trip.title = document.getElementById("editTripTitleInput").value.trim() || trip.title;
+          trip.polarstepsUrl = document.getElementById("editTripPolarstepsInput").value.trim();
           trip.color = editingColor;
           trip.icon = editingIcon;
           trip.vanMode = Boolean(document.getElementById("editTripVanModeCheckbox").checked);
@@ -1881,7 +2011,6 @@
         loadLibrary();
         syncNewStepFormMode();
         setViewMode(true);
-        detectServiceWorkerVersion();
         autoPullFromSupabaseOnOpen();
       });
 
