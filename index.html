@@ -169,7 +169,10 @@
 
       <div id="activeTripMetrics" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div class="surface rounded-xl p-3">
-          <div class="text-[10px] uppercase tracking-wide font-semibold" style="color: var(--muted);">Départ</div>
+          <div class="flex items-center justify-between gap-1">
+            <div class="text-[10px] uppercase tracking-wide font-semibold" style="color: var(--muted);">Départ</div>
+            <button id="clearTripDatesBtn" type="button" class="hidden text-[10px] px-1.5 py-0.5 rounded surface-alt text-rose-400 hover:bg-rose-500/20 leading-none" title="Effacer les dates (mode Projet)">✕</button>
+          </div>
           <input id="tripStartDateInput" type="date" class="input-base mt-1 w-full rounded-lg px-2 py-1 text-xs font-semibold" />
         </div>
         <div class="surface rounded-xl p-3">
@@ -1376,6 +1379,10 @@
 
         document.getElementById("tripStartDateInput").value = metrics.startDate;
         document.getElementById("tripEndDateInput").value = metrics.endDate;
+        const clearDatesBtn = document.getElementById("clearTripDatesBtn");
+        if (clearDatesBtn) {
+          clearDatesBtn.classList.toggle("hidden", !metrics.hasStartDate && !trip.endDate);
+        }
         document.getElementById("metricStepsCount").textContent = String(trip.steps.length);
         document.getElementById("metricNightsCount").textContent = `${metrics.totalNights} / ${metrics.tripNights}`;
 
@@ -1766,6 +1773,17 @@
         trip.updatedAt = Date.now();
         saveLibrary();
         renderTrip();
+      });
+
+      document.getElementById("clearTripDatesBtn").addEventListener("click", () => {
+        const trip = getActiveTrip();
+        if (!trip) return;
+        trip.startDate = "";
+        trip.endDate = "";
+        trip.updatedAt = Date.now();
+        saveLibrary();
+        renderTrip();
+        showToast("Dates effacées • Voyage passé en projet");
       });
 
       document.getElementById("tripEndDateInput").addEventListener("change", (e) => {
