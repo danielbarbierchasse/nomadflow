@@ -618,7 +618,7 @@
           vanMode: Boolean(rawTrip.vanMode ?? rawTrip.van_mode ?? false),
           isArchived: Boolean(rawTrip.isArchived ?? rawTrip.is_archived ?? false),
           finalBudget: rawTrip.finalBudget ?? rawTrip.final_budget ?? "",
-          startDate: rawTrip.startDate || rawTrip.start_date || new Date().toISOString().slice(0, 10),
+          startDate: rawTrip.startDate ?? rawTrip.start_date ?? "",
           endDate: rawTrip.endDate || rawTrip.end_date || "",
           myMapsUrl: rawTrip.myMapsUrl || rawTrip.my_maps_url || "",
           polarstepsUrl: rawTrip.polarstepsUrl || rawTrip.polarsteps_url || "",
