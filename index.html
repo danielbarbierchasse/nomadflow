@@ -957,13 +957,14 @@
       }
 
       function computeTripMetrics(trip) {
-        const startDate = trip?.startDate || new Date().toISOString().slice(0, 10);
-        let cursorDate = startDate;
+        const hasStartDate = Boolean((trip?.startDate || "").trim());
+        const startDate = hasStartDate ? trip.startDate.trim() : "";
+        let cursorDate = startDate || new Date().toISOString().slice(0, 10);
         let totalNights = 0;
         const computedSteps = (trip?.steps || []).map((step) => {
           const nights = Math.max(0, Number(step.nights) || 0);
           const transportHours = Math.max(0, Number(step.transportHours) || 0);
-          const arrivalDate = cursorDate;
+          const arrivalDate = hasStartDate ? cursorDate : "";
           let extraDays = 0;
           let arrivalTimeText = "";
 
@@ -976,7 +977,7 @@
           }
 
           totalNights += nights + extraDays;
-          cursorDate = addDaysIso(arrivalDate, nights + extraDays);
+          cursorDate = addDaysIso(cursorDate, nights + extraDays);
 
           return {
             ...step,
@@ -985,10 +986,11 @@
           };
         });
 
-        const tripNights = trip?.endDate ? diffDaysIso(startDate, trip.endDate) : totalNights;
-        const endDate = trip?.endDate || addDaysIso(startDate, totalNights);
+        const tripNights = hasStartDate && trip?.endDate ? diffDaysIso(startDate, trip.endDate) : totalNights;
+        const endDate = hasStartDate ? (trip?.endDate || addDaysIso(startDate, totalNights)) : "";
 
         return {
+          hasStartDate,
           startDate,
           endDate,
           totalNights,
@@ -1156,10 +1158,21 @@
       function renderHome() {
         const grid = document.getElementById("tripsGrid");
         grid.innerHTML = "";
-        library.trips.forEach((trip) => {
+        const sortedTrips = [...library.trips].sort((a, b) => {
+          const dateA = (a.startDate || "").trim();
+          const dateB = (b.startDate || "").trim();
+          if (dateA && dateB) return dateA.localeCompare(dateB);
+          if (dateA && !dateB) return -1;
+          if (!dateA && dateB) return 1;
+          return (a.title || "").localeCompare(b.title || "", "fr");
+        });
+        sortedTrips.forEach((trip) => {
           const metrics = computeTripMetrics(trip);
           const color = getColorMeta(trip.color);
           const isActive = trip.id === library.activeTripId;
+          const dateLabel = metrics.hasStartDate
+            ? `${formatDateFR(metrics.startDate)} → ${formatDateFR(metrics.endDate)}`
+            : "À planifier";
           const card = document.createElement("div");
           card.className = "rounded-xl p-3 cursor-pointer transition hover:scale-[1.01] flex flex-col justify-between gap-2";
           card.style.cssText = `background: ${color.bg}; border: 1.5px solid ${color.border};`;
@@ -1173,7 +1186,7 @@
                 <div class="min-w-0">
                   <div class="font-bold text-xs sm:text-sm truncate">${escapeHtml(trip.title)}</div>
                   <div class="text-[10px]" style="color: var(--muted);">
-                    ${formatDateFR(metrics.startDate)} → ${formatDateFR(metrics.endDate)}
+                    ${dateLabel}
                   </div>
                 </div>
               </div>
@@ -1182,6 +1195,7 @@
             <div class="flex flex-wrap gap-1 text-[10px]">
               <span class="px-1.5 py-0.5 rounded-full surface-alt">${trip.steps.length} étape(s)</span>
               <span class="px-1.5 py-0.5 rounded-full surface-alt">${metrics.totalNights} nuit(s)</span>
+              ${!metrics.hasStartDate ? `<span class="px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-400 font-semibold">💡 Projet</span>` : ""}
               ${trip.isArchived ? `<span class="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-semibold">📦 Archive</span>` : ""}
               ${trip.vanMode ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold">🚐 Fourgon</span>` : ""}
             </div>
@@ -1695,7 +1709,8 @@
           title: "Nouveau voyage",
           color: COLORS[library.trips.length % COLORS.length].id,
           icon: "🧭",
-          startDate: new Date().toISOString().slice(0, 10),
+          startDate: "",
+          endDate: "",
           updatedAt: Date.now(),
           steps: []
         };
@@ -1742,8 +1757,10 @@
       document.getElementById("tripStartDateInput").addEventListener("change", (e) => {
         const trip = getActiveTrip();
         if (!trip) return;
-        trip.startDate = e.target.value;
-        if (trip.endDate && trip.endDate < trip.startDate) {
+        trip.startDate = e.target.value.trim();
+        if (!trip.startDate) {
+          trip.endDate = "";
+        } else if (trip.endDate && trip.endDate < trip.startDate) {
           trip.endDate = trip.startDate;
         }
         trip.updatedAt = Date.now();
